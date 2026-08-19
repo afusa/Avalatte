@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avalatte</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<h1>Avalatte</h1>
+<p class="subtitle">Capture runs locally on this machine and pushes sightings to your guild's server. This page is only for you — the shared map lives on the server.</p>
+
+<section class="panel" id="onboarding-name" hidden>
+  <h2>Welcome</h2>
+  <p class="dim">First time running Avalatte on this machine. What should guildmates see you as on the shared map?</p>
+  <div class="actions" style="margin-top:0">
+    <input id="onboarding-name-input" style="flex:1" autocomplete="off" placeholder="Your name">
+    <button id="onboarding-name-continue" class="primary">Continue</button>
+  </div>
+  <p id="onboarding-name-error" class="error"></p>
+</section>
+
+<section class="panel" id="onboarding-calibrate-banner" hidden>
+  <h2>One more thing</h2>
+  <p class="dim">Switch to Albion Online, open the world map, and get ready — a countdown is about to grab a screenshot so Avalatte can find your current-zone name on it. You can redo this any time from the dashboard below.</p>
+  <button id="onboarding-finish" class="primary">Finish setup</button>
+</section>
+
+<div id="dashboard">
+  <section class="panel" id="status-panel">
+    <h2>Status</h2>
+    <div id="status-rows"></div>
+    <p id="errors-title" class="dim" hidden style="margin:10px 0 2px">Notes:</p>
+    <ul id="error-list" class="error-list"></ul>
+  </section>
+
+  <section class="panel" id="profile-panel">
+    <h2>Player &amp; Room</h2>
+    <p class="dim">Your name (shown to guildmates on the shared map) and which room this agent uploads sightings to.</p>
+    <div class="actions" style="margin-top:0">
+      <input id="player-input" style="flex:1" autocomplete="off" placeholder="Player name">
+      <input id="room-input" style="flex:1" autocomplete="off" placeholder="Room">
+      <button id="profile-save">Save</button>
+    </div>
+    <p id="profile-result" class="dim"></p>
+  </section>
+
+  <section class="panel" id="capture-panel">
+    <h2>Capture</h2>
+    <p class="dim">Press the capture hotkey in-game, or use this button — same effect either way. Nothing touches the screen otherwise.</p>
+    <button id="capture-now" class="primary">Capture Now</button>
+  </section>
+
+  <section class="panel" id="calibrate-panel">
+    <h2>Calibrate Zone Title</h2>
+    <p class="dim">Tells the scanner where your current zone's name appears on the in-game map. Redo this if readings stop working after a resolution or UI-scale change.</p>
+    <button id="calibrate-start">Calibrate…</button>
+
+    <div id="calibrate-stage" hidden>
+      <p id="calibrate-status" class="dim"></p>
+      <div class="roi-wrap" id="roi-wrap">
+        <img id="calibrate-img" alt="captured frame">
+        <div id="roi-box"></div>
+      </div>
+      <div class="actions">
+        <button id="calibrate-recapture">Capture Again</button>
+        <button id="calibrate-save" class="primary" disabled>Save</button>
+        <button id="calibrate-cancel">Cancel</button>
+      </div>
+      <p id="calibrate-result"></p>
+    </div>
+  </section>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

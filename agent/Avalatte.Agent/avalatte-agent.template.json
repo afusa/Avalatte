@@ -1,0 +1,16 @@
+{
+  "playerName": "",
+  "serverUrl": "https://map.afusaandco.com",
+  "room": "default",
+  "token": "REPLACE_WITH_THE_REAL_SHARED_TOKEN",
+  "windowTitle": "albion online",
+  "monitor": 1,
+  "tooltipCropW": 560,
+  "tooltipCropH": 420,
+  "captureHotkey": "f9",
+  "mapTitleRect": [0.35, 0.02, 0.30, 0.06],
+  "zoneMatchCutoff": 82,
+  "debug": false,
+  "zonesPath": "data/zones.json",
+  "localPort": 8422
+}

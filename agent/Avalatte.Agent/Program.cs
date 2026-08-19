@@ -1,0 +1,217 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using Avalatte.Agent;
+
+// With no console window (OutputType=WinExe), an exception that would
+// otherwise just print a stack trace to a terminal nobody sees needs a
+// visible fallback instead.
+AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+    NativeAlert.ShowError($"Avalatte crashed:\n{(e.ExceptionObject as Exception)?.Message ?? e.ExceptionObject}");
+
+Capture.EnsureDpiAware();
+
+var config = AgentConfig.Load();
+
+// Relative paths resolve next to the exe (matching ConfigPath/DebugDir),
+// not the process's current working directory.
+var zonesPath = Path.IsPathRooted(config.ZonesPath)
+    ? config.ZonesPath
+    : Path.Combine(AppContext.BaseDirectory, config.ZonesPath);
+
+ZoneRegistry registry;
+try
+{
+    registry = ZoneRegistry.Load(zonesPath);
+}
+catch (Exception ex)
+{
+    var msg = $"Could not load zone list from '{zonesPath}': {ex.Message}\n" +
+              "Run `avalatte fetch-zones` on the server side and point zonesPath at the result.";
+    Console.Error.WriteLine(msg);
+    NativeAlert.ShowError(msg);
+    return 1;
+}
+
+// `Avalatte.Agent.exe test-frame screenshot.png` — offline OCR/parse debug on
+// a saved screenshot, no server or running game needed. Direct port of the
+// Python client's `avalatte test-frame`. A console tool at heart, so errors
+// stay Console-only here — no message box for a CLI invocation.
+if (args.Length >= 2 && args[0] == "test-frame")
+{
+    return await TestFrame.RunAsync(args[1], registry, config);
+}
+
+if (string.IsNullOrEmpty(config.ServerUrl))
+{
+    var msg = $"No serverUrl configured. Edit {AgentConfig.ConfigPath} and set serverUrl/room/token, then run again.";
+    Console.Error.WriteLine(msg);
+    NativeAlert.ShowError(msg);
+    return 1;
+}
+
+try
+{
+    RunAgent();
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine(ex.ToString());
+    NativeAlert.ShowError($"Avalatte failed to start:\n{ex.Message}");
+    return 1;
+}
+
+void RunAgent()
+{
+    var builder = WebApplication.CreateBuilder(args);
+    builder.WebHost.UseUrls($"http://127.0.0.1:{config.LocalPort}");
+    builder.Logging.SetMinimumLevel(LogLevel.Warning);
+    // Trimmed/AOT publishes disable System.Text.Json's reflection-based
+    // fallback — this makes minimal-API parameter binding and Results.Json
+    // use the source-generated AgentJsonContext (see Dto.cs) instead.
+    builder.Services.ConfigureHttpJsonOptions(options =>
+        options.SerializerOptions.TypeInfoResolverChain.Insert(0, AgentJsonContext.Default));
+    var app = builder.Build();
+
+    var dashboardUrl = $"http://127.0.0.1:{config.LocalPort}";
+    void OpenDashboard()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(dashboardUrl) { UseShellExecute = true });
+        }
+        catch
+        {
+            // best-effort — headless/CI environments just won't have a browser
+        }
+    }
+
+    var ocr = new Ocr();
+    var sync = new SyncClient(config);
+    var scanner = new Scanner(config, registry, sync, ocr);
+    scanner.Start();
+
+    var tray = new TrayIcon(
+        string.IsNullOrEmpty(config.PlayerName) ? "Avalatte" : $"Avalatte — {config.PlayerName}",
+        onOpenDashboard: OpenDashboard,
+        onExit: () => app.Lifetime.StopApplication(),
+        iconPath: Path.Combine(AppContext.BaseDirectory, "wwwroot", "favicon.ico"));
+    tray.Start();
+
+    app.Lifetime.ApplicationStopping.Register(() =>
+    {
+        scanner.Stop();
+        sync.Dispose();
+        tray.Stop();
+    });
+
+    app.UseDefaultFiles();
+    // No caching: this is a local single-user page served fresh on every
+    // request, and without explicit headers browsers will happily cache
+    // app.js/index.html heuristically — which silently serves a stale page
+    // after the agent is rebuilt, with no visible sign anything is wrong.
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = ctx =>
+        {
+            ctx.Context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+            ctx.Context.Response.Headers.Pragma = "no-cache";
+            ctx.Context.Response.Headers.Expires = "0";
+        },
+    });
+
+    app.MapGet("/api/status", () => Results.Json(
+        new StatusResponse(
+            scanner.Status.Running,
+            config.PlayerName,
+            config.Room,
+            config.ServerUrl,
+            config.CaptureHotkey,
+            scanner.Status.CurrentZone,
+            scanner.Status.LastReading,
+            scanner.Status.FramesScanned,
+            scanner.Status.Errors),
+        AgentJsonContext.Default.StatusResponse));
+
+    // Same shape the sync server itself validates room names against
+    // (server/main.py's ROOM_RE) — checked here too so a bad name fails
+    // fast and visibly instead of quietly rejecting every push afterward.
+    var roomNameRegex = new System.Text.RegularExpressions.Regex("^[A-Za-z0-9_-]{1,40}$");
+
+    // Either field may be omitted to leave it as-is — the onboarding
+    // walkthrough's name step only ever sends PlayerName, so it can't
+    // accidentally blank out a room the template config already set.
+    app.MapPost("/api/config/profile", (ProfileUpdate body) =>
+    {
+        if (body.Room is not null)
+        {
+            var room = body.Room.Trim();
+            if (!roomNameRegex.IsMatch(room))
+            {
+                return Results.Json(
+                    new ErrorResponse("Room must be 1-40 characters: letters, digits, underscore, hyphen."),
+                    AgentJsonContext.Default.ErrorResponse,
+                    statusCode: 400);
+            }
+            config.Room = room;
+        }
+        if (body.PlayerName is not null)
+        {
+            var name = body.PlayerName.Trim();
+            if (name.Length is 0 or > 40)
+            {
+                return Results.Json(
+                    new ErrorResponse("Player name must be 1-40 characters."),
+                    AgentJsonContext.Default.ErrorResponse,
+                    statusCode: 400);
+            }
+            config.PlayerName = name;
+        }
+        config.Save();
+        return Results.Ok();
+    });
+
+    app.MapPost("/api/capture-now", async () =>
+    {
+        await scanner.CaptureNowAsync();
+        return Results.Ok();
+    });
+
+    // Grabs whatever the scanner itself would grab (window if configured,
+    // otherwise the configured monitor) — same frame the real scan pipeline
+    // sees, so Calibrate lines up with what capture actually reads.
+    Avalatte.Agent.Frame GrabCurrentFrame() =>
+        !string.IsNullOrEmpty(config.WindowTitle)
+            ? Capture.GrabWindow(config.WindowTitle) ?? Capture.GrabMonitor(config.Monitor)
+            : Capture.GrabMonitor(config.Monitor);
+
+    app.MapGet("/api/calibrate/frame", () =>
+    {
+        using var frame = GrabCurrentFrame();
+        using var ms = new MemoryStream();
+        frame.Image.Save(ms, ImageFormat.Png);
+        return Results.File(ms.ToArray(), "image/png");
+    });
+
+    app.MapPost("/api/calibrate/save", async (CalibrateRect rect) =>
+    {
+        config.MapTitleRect = new[] { rect.X, rect.Y, rect.W, rect.H };
+        config.Save();
+
+        using var frame = GrabCurrentFrame();
+        using var crop = Capture.CropRectFraction(frame, config.MapTitleRect);
+        var lines = await ocr.LinesAsync(crop);
+        var matched = lines
+            .Select(l => registry.Match(l, config.ZoneMatchCutoff))
+            .FirstOrDefault(z => z is not null);
+
+        return Results.Json(new CalibrateResult(lines, matched?.Name), AgentJsonContext.Default.CalibrateResult);
+    });
+
+    // First-run convenience — the tray icon's "Open Dashboard" covers every
+    // launch after this one.
+    OpenDashboard();
+
+    app.Run();
+}

@@ -1,0 +1,164 @@
+:root {
+  color-scheme: dark;
+  --bg: #14161a;
+  --panel-bg: #1d2026;
+  --border: #3a4150;
+  --text: #e8e4d8;
+  --text-dim: #98a2b3;
+  --accent: #4a90d9;
+}
+
+* { box-sizing: border-box; }
+
+/* #token-gate/#app below set `display` unconditionally by ID, which beats
+   the UA stylesheet's `[hidden] { display: none }` on specificity alone —
+   without this rule, toggling `.hidden` in JS has no visual effect. */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
+}
+
+button {
+  background: #262b34;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+button:hover { background: #2f3542; }
+button:disabled { opacity: 0.4; cursor: default; }
+
+input, select {
+  background: #12141a;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.dim { color: var(--text-dim); }
+.error { color: #d05050; min-height: 1.2em; }
+.grow { flex: 1; }
+
+/* --- token gate --- */
+
+#token-gate {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.token-box {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px 28px;
+  width: 320px;
+}
+.token-box h1 { margin: 0 0 12px; font-size: 20px; }
+.token-box label { display: block; margin-bottom: 10px; }
+.token-box input { width: 100%; margin-top: 4px; }
+.token-box button { width: 100%; margin-top: 4px; }
+
+/* --- app shell --- */
+
+#app { height: 100%; display: flex; flex-direction: column; }
+
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-bg);
+}
+.brand { font-weight: 600; font-size: 15px; }
+.room-picker { display: flex; align-items: center; gap: 6px; }
+#conn-status { margin-left: auto; }
+
+main { flex: 1; display: flex; min-height: 0; }
+
+#graph-pane { flex: 1; position: relative; }
+#graph-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.graph-tooltip {
+  position: absolute;
+  background: rgba(20, 22, 26, 0.95);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: pre-line;
+  pointer-events: none;
+  z-index: 5;
+}
+
+#sidebar {
+  width: 340px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.panel h2 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+#zone-search { width: 100%; }
+
+#zone-detail { line-height: 1.6; }
+
+.view-controls { display: flex; flex-direction: column; gap: 8px; }
+.follow-picker { display: flex; align-items: center; gap: 6px; }
+.follow-picker select { flex: 1; }
+
+.party-row, .kv-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.party-row .swatch, .kv-row span:first-child { width: 1.2em; text-align: center; }
+.party-row .stale { color: #d9a441; }
+
+#self-select-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+#self-select-row select { flex: 1; }
+
+/* --- dialogs --- */
+
+dialog {
+  background: var(--panel-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px 20px;
+  width: 320px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog label { display: block; margin-bottom: 10px; }
+dialog input { width: 100%; margin-top: 4px; }
+dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }

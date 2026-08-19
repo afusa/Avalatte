@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.egg-info/
+debug/
+server_data/
+data/graph.json
+avalatte.json
+.pytest_cache/
+build/
+dist/
+
+# C# agent
+agent/**/bin/
+agent/**/obj/
+agent/**/publish*/
+agent/**/avalatte-agent.json
+agent/**/debug/

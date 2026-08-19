@@ -1,0 +1,16 @@
+.venv/
+# data/zones.json is deliberately NOT excluded — the Dockerfile bakes it in
+# as the web UI's zone list (see COPY data/zones.json). Only the other two
+# files under data/ are irrelevant to the server image.
+data/graph.json
+data/mapdata.json
+debug/
+server_data/
+.git/
+.pytest_cache/
+__pycache__/
+*.pyc
+avalatte.json
+*.md
+tests/
+agent/

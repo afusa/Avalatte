@@ -1,0 +1,123 @@
+using Avalatte.Agent;
+
+namespace Avalatte.Agent.Tests;
+
+/// <summary>Ports tests/test_parsing.py's ZoneRegistry.Match cases.</summary>
+public class ZonesTests
+{
+    private static readonly ZoneRegistry Registry = new(new[]
+    {
+        new Zone { Name = "Qiitun-Qinsom", Type = "TUNNEL_HIGH" },
+        new Zone { Name = "Xaves-Hutel", Type = "TUNNEL_ROYAL" },
+        new Zone { Name = "Fort Sterling", Type = "PLAYERCITY_SAFEAREA" },
+        new Zone { Name = "Bleachskull Desert", Type = "OPENPVP_BLACK_5" },
+        new Zone { Name = "Eye of the Forest", Type = "OPENPVP_BLACK_4" },
+        new Zone { Name = "Sunny Meadow", Type = "PLAYERISLAND" },
+    });
+
+    [Fact]
+    public void Match_RejectsGarbage()
+    {
+        Assert.Null(Registry.Match("axbycz qwerty"));
+        Assert.Null(Registry.Match("ab"));
+    }
+
+    [Fact]
+    public void Match_RejectsPartialFragments()
+    {
+        // Fragments of a zone name must NOT match the full name (this was
+        // the "Eye of the Forest" phantom-connection bug with partial-ratio
+        // scoring).
+        Assert.Null(Registry.Match("the Forest"));
+        Assert.Null(Registry.Match("Forest Wisp"));
+        Assert.Null(Registry.Match("Eye of the"));
+    }
+
+    [Fact]
+    public void Match_AcceptsDecoratedLine()
+    {
+        // But a full name with tooltip decoration around it still matches.
+        var zone = Registry.Match("Eye of the Forest (Black Zone)");
+        Assert.NotNull(zone);
+        Assert.Equal("Eye of the Forest", zone!.Name);
+    }
+
+    [Fact]
+    public void Match_StripsHudTierPrefix()
+    {
+        // The minimap zone label prefixes the name with its tier as a roman
+        // numeral ("IV Qiitun-Qinsom"); the bare name must still resolve.
+        Assert.Equal("Qiitun-Qinsom", Registry.Match("IV Qiitun-Qinsom")?.Name);
+        Assert.Equal("Bleachskull Desert", Registry.Match("VI Bleachskull Desert")?.Name);
+    }
+
+    [Fact]
+    public void Match_StripsPlayerCountBeforeTierPrefix()
+    {
+        // The map-title bar on blue/yellow/red/black zones leads with a
+        // player count or range before the tier numeral ("37 IV Birchcopse",
+        // "31-50 V Hightree Steep") — Roads of Avalon zones show no count
+        // ("VI Bleachskull Desert", already covered above).
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Birchcopse", Type = "OPENPVP" },
+            new Zone { Name = "Hightree Steep", Type = "OPENPVP_BLACK_5" },
+            new Zone { Name = "Yew Wood", Type = "OPENPVP" },
+        });
+        Assert.Equal("Birchcopse", registry.Match("37 IV Birchcopse")?.Name);
+        Assert.Equal("Hightree Steep", registry.Match("31-50 V Hightree Steep")?.Name);
+        Assert.Equal("Yew Wood", registry.Match("1 V Yew Wood")?.Name);
+    }
+
+    [Fact]
+    public void AmbiguousMatchIsRefused()
+    {
+        // Real Roads names often differ by one syllable; a mangled read that
+        // sits between two of them must be refused rather than guessed.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Settun-Odetum", Type = "TUNNEL_LOW" },
+            new Zone { Name = "Settun-Al-Odetum", Type = "TUNNEL_LOW" },
+        });
+        Assert.Null(registry.Match("Settun-l-Odetum"));
+        // …but exact names still resolve to themselves.
+        Assert.Equal("Settun-Odetum", registry.Match("Settun-Odetum")?.Name);
+        Assert.Equal("Settun-Al-Odetum", registry.Match("Settun-Al-Odetum")?.Name);
+    }
+
+    [Fact]
+    public void Match_TrailingClockTimeIsHandledViaStripTime()
+    {
+        // Real report: a wide-enough map-title box also catches a trailing
+        // HUD clock ("IV Hurites-Ouaylos   17:51"). Registry.Match alone
+        // doesn't strip that; Scanner falls back to Parsing.StripTime first,
+        // which this test exercises directly.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Hurites-Ouaylos", Type = "TUNNEL_LOW" },
+            new Zone { Name = "Cieites-Ugumlos", Type = "TUNNEL_HIGH" },
+        });
+
+        foreach (var (raw, expected) in new[]
+                 {
+                     ("IV Hurites-Ouaylos   17:51", "Hurites-Ouaylos"),
+                     ("VI Cieites-Ugumlos   17:52", "Cieites-Ugumlos"),
+                 })
+        {
+            var zone = registry.Match(raw) ?? registry.Match(Parsing.StripTime(raw));
+            Assert.NotNull(zone);
+            Assert.Equal(expected, zone!.Name);
+        }
+    }
+
+    [Fact]
+    public void IsPortalDestination_MatchesPythonRules()
+    {
+        Assert.True(new Zone { Name = "A", Type = "TUNNEL_HIGH" }.IsPortalDestination);
+        Assert.True(new Zone { Name = "B", Type = "OPENPVP_BLACK_4" }.IsPortalDestination);
+        Assert.True(new Zone { Name = "C", Type = "SAFEAREA" }.IsPortalDestination);
+        Assert.True(new Zone { Name = "D", Type = "PASSAGE" }.IsPortalDestination);
+        Assert.False(new Zone { Name = "E", Type = "PLAYERISLAND" }.IsPortalDestination);
+        Assert.False(new Zone { Name = "F", Type = "PLAYERCITY_SAFEAREA" }.IsPortalDestination);
+    }
+}

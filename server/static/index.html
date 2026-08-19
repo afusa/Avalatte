@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avalatte</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="token-gate">
+  <div class="token-box">
+    <h1>Avalatte</h1>
+    <label>Server token
+      <input id="token-input" type="password" autocomplete="off">
+    </label>
+    <button id="token-submit">Continue</button>
+    <p id="token-error" class="error"></p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header id="topbar">
+    <div class="brand">Avalatte</div>
+    <div class="room-picker">
+      <label for="room-select">Room</label>
+      <select id="room-select"></select>
+      <input id="room-new" placeholder="new room…" size="12">
+      <button id="room-join">Join</button>
+    </div>
+    <div id="conn-status" class="dim"></div>
+  </header>
+
+  <main>
+    <div id="graph-pane">
+      <canvas id="graph-canvas"></canvas>
+    </div>
+
+    <aside id="sidebar">
+      <section class="panel" id="party-panel">
+        <h2>Party</h2>
+        <div id="self-select-row">
+          <span class="dim">This is me:</span>
+          <select id="self-select"></select>
+        </div>
+        <div id="party-rows"></div>
+      </section>
+
+      <section class="panel">
+        <input id="zone-search" list="zone-list" placeholder="Search zone…">
+        <datalist id="zone-list"></datalist>
+      </section>
+
+      <div id="zone-detail" class="panel" hidden></div>
+
+      <section class="panel view-controls">
+        <div class="follow-picker">
+          <span class="dim">Follow</span>
+          <select id="follow-select"><option value="">— none —</option></select>
+        </div>
+        <button id="reset-view">Reset view</button>
+        <label><input type="checkbox" id="show-all" checked> Show all maps (including unconnected)</label>
+        <button id="add-connection">Add Connection…</button>
+      </section>
+
+      <section class="panel" id="chest-panel" hidden>
+        <h2></h2>
+        <div class="rows"></div>
+      </section>
+
+      <section class="panel" id="resource-panel" hidden>
+        <h2></h2>
+        <div class="rows"></div>
+      </section>
+
+      <section class="panel" id="connections-panel" hidden>
+        <h2></h2>
+        <div class="rows"></div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<dialog id="add-connection-dialog">
+  <form method="dialog">
+    <h2 style="margin-top:0">Add Connection</h2>
+    <label>From
+      <input id="add-from" list="zone-list" autocomplete="off">
+    </label>
+    <label>To
+      <input id="add-to" list="zone-list" autocomplete="off">
+    </label>
+    <label>Closes in
+      <span style="display:flex; gap:6px; margin-top:4px">
+        <input id="add-hours" type="number" min="0" max="24" value="1" style="width:4.5em">h
+        <input id="add-minutes" type="number" min="0" max="59" value="0" style="width:4.5em">m
+      </span>
+    </label>
+    <p id="add-error" class="error"></p>
+    <menu>
+      <button value="cancel">Cancel</button>
+      <button id="add-confirm" value="default">Add</button>
+    </menu>
+  </form>
+</dialog>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

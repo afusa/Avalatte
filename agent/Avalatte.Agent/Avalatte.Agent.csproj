@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- Windows-versioned TFM: enables WinRT projections (Windows.Media.Ocr,
+         the same API winocr wraps from Python) alongside normal ASP.NET Core
+         hosting for the local status/Capture-Now/Calibrate page. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Avalatte.Agent</RootNamespace>
+    <!-- Output file is Avalatte.exe — the project/namespace stay
+         Avalatte.Agent internally (no user-visible benefit to renaming
+         those, and real risk of breaking references for no gain). -->
+    <AssemblyName>Avalatte</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- No console window on launch — the tray icon is the visible presence
+         instead. Launching from an existing terminal (e.g. `test-frame`)
+         still writes to that terminal via inherited stdio handles. -->
+    <OutputType>WinExe</OutputType>
+    <!-- Same mark as the tray icon/favicon, embedded into the .exe itself —
+         this is what File Explorer, the taskbar, and shortcuts show. -->
+    <ApplicationIcon>wwwroot\favicon.ico</ApplicationIcon>
+    <!-- Debug symbols live inside Avalatte.exe instead of a separate .pdb
+         next to it — one less file, and nothing lost: a crash still carries
+         its own symbols if this ever needs debugging. -->
+    <DebugType>embedded</DebugType>
+    <!-- web.config is IIS/ANCM hosting glue — irrelevant here since this app
+         runs its own Kestrel server as a plain exe, never behind IIS. Both
+         properties genuinely disable generation (see
+         Microsoft.NET.Sdk.Publish.TransformFiles.targets's _TransformWebConfig
+         target) — a delete-after-the-fact target was tried first and broke
+         the self-contained/RID publish path by re-invoking that target's
+         non-idempotent task a second time, so this is the real opt-out. -->
+    <PublishIISAssets>false</PublishIISAssets>
+    <IsWebConfigTransformDisabled>true</IsWebConfigTransformDisabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FuzzySharp" Version="2.0.2" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
+  </ItemGroup>
+
+</Project>

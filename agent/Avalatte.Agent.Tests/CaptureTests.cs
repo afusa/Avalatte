@@ -1,0 +1,45 @@
+using System.Drawing;
+using Avalatte.Agent;
+
+namespace Avalatte.Agent.Tests;
+
+/// <summary>Exercises real screen capture (not mocked) against whatever
+/// desktop this runs on — can't assert exact pixels, but confirms the Win32
+/// interop and GDI+ capture path don't throw and produce sane output.</summary>
+public class CaptureTests
+{
+    [Fact]
+    public void GrabMonitor_ProducesANonEmptyFrame()
+    {
+        using var frame = Capture.GrabMonitor(0); // full virtual desktop
+        Assert.True(frame.Image.Width > 0);
+        Assert.True(frame.Image.Height > 0);
+    }
+
+    [Fact]
+    public void FindGameWindow_ReturnsNullWhenNotRunning()
+    {
+        var rect = Capture.FindGameWindow("a window title that will never exist 12345");
+        Assert.Null(rect);
+    }
+
+    [Fact]
+    public void CropRectFraction_ProducesTheRequestedSize()
+    {
+        using var bmp = new Bitmap(1000, 800);
+        using var frame = new Frame { Image = bmp, MonitorLeft = 0, MonitorTop = 0 };
+        using var crop = Capture.CropRectFraction(frame, new[] { 0.1, 0.1, 0.2, 0.1 });
+        Assert.Equal(200, crop.Width);
+        Assert.Equal(80, crop.Height);
+    }
+
+    [Fact]
+    public void CropAroundCursor_ReturnsNullWhenCursorOffFrame()
+    {
+        using var bmp = new Bitmap(100, 100);
+        // A frame planted far away from wherever the real cursor is.
+        using var frame = new Frame { Image = bmp, MonitorLeft = -1_000_000, MonitorTop = -1_000_000 };
+        var crop = Capture.CropAroundCursor(frame, 50, 50);
+        Assert.Null(crop);
+    }
+}

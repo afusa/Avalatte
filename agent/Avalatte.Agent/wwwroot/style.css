@@ -1,0 +1,75 @@
+:root {
+  color-scheme: dark;
+  --bg: #14161a;
+  --panel-bg: #1d2026;
+  --border: #3a4150;
+  --text: #e8e4d8;
+  --text-dim: #98a2b3;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+
+body { padding: 20px; max-width: 640px; margin: 0 auto; }
+
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); margin: 0 0 8px; }
+.subtitle { color: var(--text-dim); margin: 0 0 20px; }
+
+button {
+  background: #262b34;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 14px;
+  cursor: pointer;
+  font-size: 13px;
+}
+button:hover { background: #2f3542; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: #3a5a8a; border-color: #4a78c4; }
+button.primary:hover { background: #45699e; }
+
+.panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.status-row { display: flex; justify-content: space-between; padding: 3px 0; }
+.status-row .label { color: var(--text-dim); }
+.dim { color: var(--text-dim); }
+.error { color: #d05050; }
+.error-list { color: #d9a441; margin: 6px 0 0; padding-left: 18px; }
+
+#room-input {
+  background: #12141a;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+#calibrate-stage { margin-top: 12px; }
+#calibrate-status { margin: 0 0 10px; }
+.roi-wrap { position: relative; display: inline-block; border: 1px solid var(--border); }
+.roi-wrap img { display: block; max-width: 100%; }
+#roi-box {
+  position: absolute;
+  border: 2px solid #ffcf4a;
+  background: rgba(255, 207, 74, 0.15);
+  pointer-events: none;
+  display: none;
+}
+.actions { margin-top: 10px; display: flex; gap: 8px; }
+#calibrate-result { margin-top: 10px; }

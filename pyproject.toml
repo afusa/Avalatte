@@ -1,0 +1,28 @@
+[project]
+name = "avalatte"
+version = "0.1.0"
+description = "Roads of Avalon connection mapper for Albion Online — sync server and zone-data tooling. Capture is a separate C#/.NET agent (agent/)."
+requires-python = ">=3.13"
+dependencies = [
+    "httpx",  # fetch-zones downloads the world.json dump
+]
+
+[project.optional-dependencies]
+server = ["fastapi", "uvicorn[standard]"]
+dev = ["pytest"]
+
+[project.scripts]
+avalatte = "avalatte.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["avalatte*", "server*"]
+# Everything the CLI imports must live in one of these packages — a module
+# outside them resolves only when the current directory happens to be the
+# project root, and fails from the installed console script.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

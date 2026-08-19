@@ -1,0 +1,13 @@
+services:
+  avalatte-server:
+    build: .
+    ports:
+      - "8420:8420"
+    environment:
+      - AVALATTE_TOKEN=${AVALATTE_TOKEN:?set AVALATTE_TOKEN in .env or the environment}
+    volumes:
+      - avalatte-data:/data
+    restart: unless-stopped
+
+volumes:
+  avalatte-data:
