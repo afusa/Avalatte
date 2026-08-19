@@ -12,6 +12,9 @@ public sealed class ScannerStatus
     public DateTimeOffset? LastReadingAt { get; set; }
     public int FramesScanned { get; set; }
     public List<string> Errors { get; } = new();
+
+    // Most recent capture first, capped at 5 — see CaptureLogEntry.
+    public List<CaptureLogEntry> RecentCaptures { get; } = new();
 }
 
 /// <summary>Capture -> OCR -> parse -> push. Direct port of avalatte/worker.py's
@@ -140,6 +143,7 @@ public sealed class Scanner
             if (found is null)
             {
                 NoteError($"Game window ('{Config.WindowTitle}') not found - waiting");
+                LogCapture("skipped", "game window not found");
                 return;
             }
             frame = found;
@@ -178,32 +182,55 @@ public sealed class Scanner
         // are what created phantom connections.
         var seen = Status.CurrentZoneSeenAt;
         if (seen is null || (DateTimeOffset.UtcNow - seen.Value).TotalSeconds > 8)
+        {
+            LogCapture("skipped", "zone name not visible — open the world map");
             return;
+        }
 
         // 2. Portal tooltip near the cursor.
         using var crop = Capture.CropAroundCursor(frame, Config.TooltipCropW, Config.TooltipCropH);
-        if (crop is null) return;
+        if (crop is null)
+        {
+            LogCapture("skipped", "cursor not over a portal");
+            return;
+        }
         var lines = await _ocr.LinesAsync(crop);
-        if (lines.Count == 0) return;
+        if (lines.Count == 0)
+        {
+            LogCapture("skipped", "no text near cursor");
+            return;
+        }
 
         var reading = Parsing.ParseTooltip(lines, Registry, Config.ZoneMatchCutoff);
 
         if (Config.Debug) SaveDebug(crop, lines, reading);
 
-        if (reading is null) return;
+        if (reading is null)
+        {
+            LogCapture("skipped", "no portal timer read");
+            return;
+        }
 
         if (string.IsNullOrEmpty(Status.CurrentZone))
         {
             NoteError("Tooltip read but current zone unknown - open the map so the title is visible");
+            LogCapture("skipped", "current zone unknown");
             return;
         }
-        if (reading.Destination.Name == Status.CurrentZone) return; // OCR'd our own zone name, not a destination
+        if (reading.Destination.Name == Status.CurrentZone)
+        {
+            LogCapture("skipped", "read own zone name");
+            return; // OCR'd our own zone name, not a destination
+        }
 
         var expiresAt = DateTimeOffset.UtcNow + reading.TimeLeft;
         await Sync.PushConnectionAsync(Status.CurrentZone, reading.Destination.Name, expiresAt);
 
         Status.LastReading = $"{Status.CurrentZone} <-> {reading.Destination.Name} ({reading.TimeLeft})";
         Status.LastReadingAt = DateTimeOffset.UtcNow;
+        LogCapture(
+            Sync.LastPushSucceeded ? "sent" : "failed",
+            $"{Status.CurrentZone} → {reading.Destination.Name} ({reading.TimeLeft})");
     }
 
     /// <summary>Dump the crop plus every timer the OCR saw, so a reading (or a
@@ -240,5 +267,14 @@ public sealed class Scanner
             Status.Errors.Add(msg);
             if (Status.Errors.Count > 20) Status.Errors.RemoveAt(0);
         }
+    }
+
+    private const int MaxRecentCaptures = 5;
+
+    private void LogCapture(string state, string label)
+    {
+        Status.RecentCaptures.Insert(0, new CaptureLogEntry(DateTimeOffset.Now.ToString("HH:mm"), label, state));
+        if (Status.RecentCaptures.Count > MaxRecentCaptures)
+            Status.RecentCaptures.RemoveAt(Status.RecentCaptures.Count - 1);
     }
 }

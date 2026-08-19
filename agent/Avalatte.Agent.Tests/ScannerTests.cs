@@ -24,6 +24,8 @@ public class ScannerTests
             PresenceCalls.Add(zone);
             return Task.CompletedTask;
         }
+
+        public bool LastPushSucceeded => true;
     }
 
     private static Scanner MakeScanner(FakeSync sync) =>

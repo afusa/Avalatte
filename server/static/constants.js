@@ -1,19 +1,19 @@
 // Colors/labels ported from avalatte/ui/app.py and avalatte/zones.py, so the
 // web page matches the (now-retired) desktop app's visual language exactly.
 
-export const BG = '#14161a';
-export const NODE_BORDER = '#6f88a8';
-export const CENTER_BORDER = '#ffffff';
-export const CENTER_HALO = 'rgba(255,255,255,0.235)';
-export const TEXT = '#e8e4d8';
-export const TEXT_DIM = '#98a2b3';
+export const BG = '#0f0d0b';
+export const NODE_BORDER = '#4a3d29';
+export const CENTER_BORDER = '#e6c98b';
+export const CENTER_HALO = 'rgba(230,201,139,0.30)';
+export const TEXT = '#e8e0d1';
+export const TEXT_DIM = '#8d8272';
 
 export const MAP_ZONE_COLORS = {
   blue: '#4a78c4',
   yellow: '#c9a63e',
   red: '#b6473f',
-  black: '#3a3a42',
-  road: '#c97a2c',
+  black: '#55525f',
+  road: '#c98a4b',
 };
 
 export const CHEST_COLORS = { green: '#4caf6d', blue: '#4a90d9', gold: '#e0b13c' };
@@ -110,7 +110,7 @@ export function fmtAge(ms) {
 
 export function edgeColor(ms) {
   const mins = ms / 60000;
-  if (mins > 60) return '#4caf6d';
-  if (mins > 20) return '#d9a441';
-  return '#d05050';
+  if (mins > 60) return '#7fc08a';
+  if (mins > 20) return '#d6b778';
+  return '#d67f6b';
 }

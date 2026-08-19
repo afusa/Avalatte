@@ -35,6 +35,7 @@ export class GraphView {
     this.scale = 1;
     this.offsetX = 0;
     this.offsetY = 0;
+    this.showLabels = true;
 
     this._hitRegions = []; // rebuilt each draw: {kind, shape, x, y, r, tooltip, data}
     this._tooltipEl = document.createElement('div');
@@ -78,6 +79,24 @@ export class GraphView {
   resetView() {
     this.userMoved = false;
     this._fit();
+    this._draw();
+  }
+
+  setShowLabels(show) {
+    this.showLabels = show;
+    this._draw();
+  }
+
+  zoomBy(factor) {
+    const dpr = window.devicePixelRatio || 1;
+    const cx = this.canvas.width / dpr / 2, cy = this.canvas.height / dpr / 2;
+    const [wx, wy] = this._screenToWorld(cx, cy);
+    this.scale *= factor;
+    const [nsx, nsy] = this._worldToScreen(wx, wy);
+    this.offsetX += cx - nsx;
+    this.offsetY += cy - nsy;
+    this.userMoved = true;
+    this._draw();
   }
 
   // --- animation ---
@@ -155,14 +174,13 @@ export class GraphView {
     const dpr = window.devicePixelRatio || 1;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, this.canvas.width / dpr, this.canvas.height / dpr);
+    ctx.clearRect(0, 0, this.canvas.width / dpr, this.canvas.height / dpr);
 
     this._hitRegions = [];
 
     if (!Object.keys(this.pos).length) {
       ctx.fillStyle = TEXT_DIM;
-      ctx.font = '14px "Segoe UI", sans-serif';
+      ctx.font = '14px Barlow, "Segoe UI", sans-serif';
       const msg = this.connections.length
         ? 'Nothing connected to this map.\nTick "Show all maps" to see everything scouted, or pick another zone.'
         : 'No connections mapped yet.\nOpen the map in a Roads zone in-game and hover a portal.';
@@ -194,9 +212,11 @@ export class GraphView {
       ctx.lineTo(b[0], b[1]);
       ctx.stroke();
 
-      ctx.fillStyle = color;
-      ctx.font = `${9 / this.scale}px "Segoe UI", sans-serif`;
-      ctx.fillText(fmtTd(msLeft), (a[0] + b[0]) / 2 + 4 / this.scale, (a[1] + b[1]) / 2 - 6 / this.scale);
+      if (this.showLabels) {
+        ctx.fillStyle = color;
+        ctx.font = `${9 / this.scale}px "JetBrains Mono", monospace`;
+        ctx.fillText(fmtTd(msLeft), (a[0] + b[0]) / 2 + 4 / this.scale, (a[1] + b[1]) / 2 - 6 / this.scale);
+      }
 
       this._hitRegions.push({
         kind: 'edge', shape: 'segment', x1: a[0], y1: a[1], x2: b[0], y2: b[1],
@@ -234,12 +254,12 @@ export class GraphView {
 
       const label = info && info.tier ? `${zone} · T${info.tier}` : zone;
       const labelSize = isCenter ? 15 : 13;
-      ctx.font = `${isCenter ? 'bold ' : ''}${labelSize / this.scale}px "Segoe UI", sans-serif`;
+      ctx.font = `${isCenter ? '600 ' : '500 '}${labelSize / this.scale}px Barlow, "Segoe UI", sans-serif`;
       const metrics = ctx.measureText(label);
       const lx = x - metrics.width / 2;
       const ly = y + radius / this.scale + 4 / this.scale + (hasResourceRow ? 14 / this.scale : 0) + labelSize / this.scale;
 
-      ctx.fillStyle = 'rgba(20,22,26,0.85)';
+      ctx.fillStyle = 'rgba(20,17,14,0.85)';
       ctx.fillRect(
         lx - 4 / this.scale,
         ly - (labelSize + 4) / this.scale,
@@ -260,7 +280,7 @@ export class GraphView {
       const mx = x + ringR * Math.cos(angle);
       const my = y + ringR * Math.sin(angle);
       ctx.fillStyle = color;
-      ctx.strokeStyle = '#12141a';
+      ctx.strokeStyle = '#0f0d0b';
       ctx.lineWidth = 1.2 / this.scale;
       if (big) {
         const size = 9 / this.scale;

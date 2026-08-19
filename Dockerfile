@@ -20,14 +20,9 @@ COPY data/zones.json ./data/zones.json
 # it explicitly importable rather than relying on uvicorn's own cwd handling.
 ENV PYTHONPATH=/app
 
-# Connections are mirrored to JSON here so a restart doesn't lose the map;
-# mount a volume over it to persist across container recreation.
-ENV AVALATTE_SERVER_DATA=/data
-VOLUME /data
-
 EXPOSE 8420
 
-# AVALATTE_TOKEN is required and has no default on purpose — supply it at
-# `docker run` / compose time (-e AVALATTE_TOKEN=yoursecret), never bake a
-# secret into the image.
+# Rooms (connections, presence, passwords) are in-memory only and temporary
+# by design — see server/main.py's module docstring — so there's nothing
+# here to persist across a restart or back with a volume.
 CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8420"]

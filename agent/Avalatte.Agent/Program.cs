@@ -44,7 +44,7 @@ if (args.Length >= 2 && args[0] == "test-frame")
 
 if (string.IsNullOrEmpty(config.ServerUrl))
 {
-    var msg = $"No serverUrl configured. Edit {AgentConfig.ConfigPath} and set serverUrl/room/token, then run again.";
+    var msg = $"No serverUrl configured. Edit {AgentConfig.ConfigPath} and set serverUrl/room, then run again.";
     Console.Error.WriteLine(msg);
     NativeAlert.ShowError(msg);
     return 1;
@@ -126,13 +126,28 @@ void RunAgent()
             scanner.Status.Running,
             config.PlayerName,
             config.Room,
+            config.RoomPassword,
             config.ServerUrl,
             config.CaptureHotkey,
             scanner.Status.CurrentZone,
+            scanner.Status.CurrentZoneSeenAt?.ToString("O"),
             scanner.Status.LastReading,
+            scanner.Status.LastReadingAt?.ToString("O"),
             scanner.Status.FramesScanned,
+            sync.LastPushSucceeded,
+            config.MapTitleRect,
+            scanner.Status.RecentCaptures,
             scanner.Status.Errors),
         AgentJsonContext.Default.StatusResponse));
+
+    // Toggles the same Start/Stop the tray icon's Exit path already relies
+    // on — "paused" means the hotkey listener and presence heartbeat are
+    // torn down, same as a clean shutdown short of exiting the process.
+    app.MapPost("/api/pause", () =>
+    {
+        if (scanner.Status.Running) scanner.Stop(); else scanner.Start();
+        return Results.Json(new PauseResponse(scanner.Status.Running), AgentJsonContext.Default.PauseResponse);
+    });
 
     // Same shape the sync server itself validates room names against
     // (server/main.py's ROOM_RE) — checked here too so a bad name fails
@@ -146,7 +161,10 @@ void RunAgent()
     {
         if (body.Room is not null)
         {
-            var room = body.Room.Trim();
+            // Room names are case-insensitive server-side ("Afusa" and
+            // "afusa" are the same room) — normalize here too so the config
+            // file and the dashboard always show what the server sees.
+            var room = body.Room.Trim().ToLowerInvariant();
             if (!roomNameRegex.IsMatch(room))
             {
                 return Results.Json(
@@ -155,6 +173,10 @@ void RunAgent()
                     statusCode: 400);
             }
             config.Room = room;
+        }
+        if (body.RoomPassword is not null)
+        {
+            config.RoomPassword = body.RoomPassword.Trim();
         }
         if (body.PlayerName is not null)
         {

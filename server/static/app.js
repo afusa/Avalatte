@@ -1,20 +1,28 @@
 import { GraphView } from './graph.js';
 import {
   CHEST_KINDS, CHEST_LABELS, CHEST_COLORS, CHEST_COLOR_KEY, chestIsBig,
-  RESOURCE_COLORS, PRESENCE_STALE_MS, playerColor, fmtTd, fmtAge, typeLabel,
+  RESOURCE_COLORS, MAP_ZONE_COLORS, PRESENCE_STALE_MS, playerColor, fmtTd, fmtAge,
+  typeLabel, zoneMapColor, edgeColor,
 } from './constants.js';
 
-const LS_TOKEN = 'avalatte:token';
 const LS_ROOM = 'avalatte:room';
+const LS_ROOM_PW = 'avalatte:roomPasswords';
 const LS_SELF = 'avalatte:selfName';
 
 const state = {
-  token: localStorage.getItem(LS_TOKEN) || '',
   room: '',
+  roomPassword: '',
+  // room name -> password, remembered locally only — the server never lists
+  // rooms (they're not publicly readable), so this is also what drives the
+  // "recent rooms" list in the join dialog.
+  roomPasswords: JSON.parse(localStorage.getItem(LS_ROOM_PW) || '{}'),
   selfName: localStorage.getItem(LS_SELF) || '',
   followName: '',
   selectedZone: '',
   showAll: true,
+  showLabels: true,
+  autoCenter: false,
+  partyWide: false,
   zones: new Map(), // lower(name) -> zone dict
   graph: { connections: [], presence: [] },
   positions: {},
@@ -24,95 +32,147 @@ const state = {
 
 const el = (id) => document.getElementById(id);
 
+function initials(name) {
+  if (!name) return '';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
 // --- API ---
 
 async function api(path, options = {}) {
-  const resp = await fetch(path, {
-    ...options,
-    headers: { ...(options.headers || {}), 'X-Avalatte-Token': state.token },
-  });
-  if (resp.status === 401) {
-    showTokenGate('That token was rejected.');
-    throw new Error('unauthorized');
+  const headers = { ...(options.headers || {}) };
+  if (state.room) headers['X-Avalatte-Room-Password'] = state.roomPassword;
+  const resp = await fetch(path, { ...options, headers });
+  if (resp.status === 403) {
+    const err = new Error(`${path} -> 403`);
+    err.status = 403;
+    throw err;
   }
   if (!resp.ok) throw new Error(`${path} -> ${resp.status}`);
   return resp.status === 204 ? null : resp.json();
 }
 
-// --- token gate ---
-
-function showTokenGate(error) {
-  el('app').hidden = true;
-  el('token-gate').hidden = false;
-  el('token-error').textContent = error || '';
-  localStorage.removeItem(LS_TOKEN);
-  state.token = '';
-}
-
-async function verifyToken(token) {
-  const resp = await fetch('/rooms', { headers: { 'X-Avalatte-Token': token } });
-  return resp.ok;
-}
-
-el('token-submit').addEventListener('click', async () => {
-  const token = el('token-input').value.trim();
-  if (!token) return;
-  if (!(await verifyToken(token))) {
-    el('token-error').textContent = 'That token was rejected.';
-    return;
-  }
-  state.token = token;
-  localStorage.setItem(LS_TOKEN, token);
-  startApp();
-});
-el('token-input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') el('token-submit').click();
-});
-
 // --- rooms ---
+//
+// Rooms aren't publicly readable: the server never lists them, and each one
+// is gated by its own password (set by whoever gets there first). We only
+// ever learn about a room by having joined it ourselves, so "recent rooms"
+// is purely a local list of ones we already know the password to.
 
-async function loadRooms() {
-  const data = await api('/rooms');
-  const select = el('room-select');
-  select.innerHTML = '';
-  for (const name of data.rooms) {
-    const opt = document.createElement('option');
-    opt.value = name;
-    opt.textContent = name;
-    select.appendChild(opt);
+function rememberRoomPassword(room, password) {
+  delete state.roomPasswords[room]; // bump to most-recent on re-join
+  state.roomPasswords[room] = password;
+  localStorage.setItem(LS_ROOM_PW, JSON.stringify(state.roomPasswords));
+}
+
+function renderRoomList() {
+  const box = el('room-list');
+  box.innerHTML = '';
+  const names = Object.keys(state.roomPasswords).reverse();
+  for (const name of names) {
+    const row = document.createElement('div');
+    row.className = 'room-row' + (name === state.room ? ' current' : '');
+    const nameEl = document.createElement('span');
+    nameEl.className = 'name';
+    nameEl.textContent = name;
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = name === state.room ? 'current' : '';
+    row.append(nameEl, meta);
+    row.onclick = async () => {
+      if (await joinRoom(name, state.roomPasswords[name])) el('rooms-dialog').close();
+    };
+    box.appendChild(row);
   }
-  const urlRoom = new URLSearchParams(location.search).get('room');
-  const preferred = urlRoom || localStorage.getItem(LS_ROOM) || data.rooms[0] || '';
-  if (preferred) {
-    if (![...select.options].some((o) => o.value === preferred)) {
-      const opt = document.createElement('option');
-      opt.value = preferred;
-      opt.textContent = preferred;
-      select.appendChild(opt);
-    }
-    select.value = preferred;
+}
+
+// Validates (and, the first time anyone's used this room, creates) the room
+// against the server before switching to it — a wrong or missing password
+// never gets as far as changing state.room.
+async function joinRoom(room, password) {
+  room = room.trim().toLowerCase(); // room names are case-insensitive, server-side and here
+  el('room-error').textContent = '';
+  let resp;
+  try {
+    resp = await fetch(`/rooms/${encodeURIComponent(room)}/graph`, {
+      headers: { 'X-Avalatte-Room-Password': password },
+    });
+  } catch {
+    el('room-error').textContent = 'Could not reach the server.';
+    return false;
   }
-  return preferred;
+  if (resp.status === 403) {
+    el('room-error').textContent = 'Wrong password for that room.';
+    return false;
+  }
+  if (resp.status === 422) {
+    el('room-error').textContent = 'This room needs a password.';
+    return false;
+  }
+  if (!resp.ok) {
+    el('room-error').textContent = `Could not join that room (${resp.status}).`;
+    return false;
+  }
+  rememberRoomPassword(room, password);
+  setRoom(room);
+  return true;
 }
 
 function setRoom(room) {
   if (!room) return;
   state.room = room;
+  state.roomPassword = state.roomPasswords[room] || '';
   localStorage.setItem(LS_ROOM, room);
   const url = new URL(location.href);
   url.searchParams.set('room', room);
+  url.searchParams.delete('password'); // don't leave a room password sitting in the address bar/history
   history.replaceState(null, '', url);
+  el('room-pill-name').textContent = room;
+  el('conn-status-text').textContent = 'Reconnecting…';
+  renderRoomList();
   connectWebSocket();
   refreshAll();
 }
 
-el('room-select').addEventListener('change', (e) => setRoom(e.target.value));
-el('room-join').addEventListener('click', () => {
-  const name = el('room-new').value.trim();
-  if (!name) return;
-  el('room-new').value = '';
-  loadRooms().then(() => setRoom(name));
+el('room-pill').addEventListener('click', () => {
+  el('room-error').textContent = '';
+  renderRoomList();
+  el('rooms-dialog').showModal();
 });
+el('rooms-close').addEventListener('click', () => el('rooms-dialog').close());
+el('room-join').addEventListener('click', async () => {
+  const name = el('room-new').value.trim();
+  const password = el('room-password').value;
+  if (!name) return;
+  if (await joinRoom(name, password)) {
+    el('room-new').value = '';
+    el('room-password').value = '';
+    el('rooms-dialog').close();
+  }
+});
+
+// On load: rejoin automatically if we know how to — either a `?room=` link
+// carries its own `?password=` (e.g. the agent dashboard's "Open shared
+// map" link), or we already know this room's password from a past session.
+// Otherwise prompt.
+async function autoJoin() {
+  const params = new URLSearchParams(location.search);
+  const urlRoom = params.get('room') || '';
+  const urlPassword = params.get('password');
+  const preferred = (urlRoom || localStorage.getItem(LS_ROOM) || '').trim().toLowerCase();
+  renderRoomList();
+
+  if (urlRoom && urlPassword && (await joinRoom(urlRoom, urlPassword))) return;
+  if (preferred && Object.prototype.hasOwnProperty.call(state.roomPasswords, preferred)) {
+    if (await joinRoom(preferred, state.roomPasswords[preferred])) return;
+  }
+  el('room-new').value = preferred;
+  el('room-password').value = '';
+  el('room-error').textContent = '';
+  el('rooms-dialog').showModal();
+}
 
 // --- zones ---
 
@@ -136,7 +196,7 @@ function connectWebSocket() {
     state.ws.close();
   }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const url = `${proto}://${location.host}/rooms/${encodeURIComponent(state.room)}/ws?token=${encodeURIComponent(state.token)}`;
+  const url = `${proto}://${location.host}/rooms/${encodeURIComponent(state.room)}/ws?password=${encodeURIComponent(state.roomPassword)}`;
   const ws = new WebSocket(url);
   state.ws = ws;
   ws.onopen = () => {
@@ -155,8 +215,10 @@ function connectWebSocket() {
 }
 
 function setConnStatus(connected) {
-  el('conn-status').textContent = connected ? `Live · ${state.room}` : `Reconnecting… · ${state.room}`;
-  el('conn-status').className = connected ? '' : 'dim';
+  const box = el('conn-status');
+  box.classList.toggle('live', connected);
+  box.classList.toggle('dim', !connected);
+  el('conn-status-text').textContent = connected ? 'Live' : 'Reconnecting…';
 }
 
 // --- data refresh ---
@@ -169,12 +231,29 @@ function refreshAll() {
 
 async function doRefresh() {
   if (!state.room) return;
-  const [graph, layout] = await Promise.all([
-    api(`/rooms/${encodeURIComponent(state.room)}/graph`),
-    api(
-      `/rooms/${encodeURIComponent(state.room)}/layout?center=${encodeURIComponent(shownZone())}&show_all=${state.showAll}`,
-    ),
-  ]);
+  let graph, layout;
+  try {
+    [graph, layout] = await Promise.all([
+      api(`/rooms/${encodeURIComponent(state.room)}/graph`),
+      api(
+        `/rooms/${encodeURIComponent(state.room)}/layout?center=${encodeURIComponent(shownZone())}&show_all=${state.showAll}`,
+      ),
+    ]);
+  } catch (err) {
+    if (err.status === 403) {
+      // The room's password no longer matches ours — most likely it emptied
+      // out, expired, and got recreated by someone else with a new one.
+      state.room = '';
+      el('room-pill-name').textContent = '—';
+      el('room-error').textContent = 'This room\'s password changed — rejoin.';
+      el('room-new').value = '';
+      el('room-password').value = '';
+      renderRoomList();
+      el('rooms-dialog').showModal();
+      return;
+    }
+    throw err;
+  }
   state.graph = graph;
   state.positions = layout.positions;
   render();
@@ -202,6 +281,37 @@ function selectZone(zone) {
   refreshAll();
 }
 
+function clearShown() {
+  state.selectedZone = '';
+  state.followName = '';
+  el('follow-select').value = '';
+  refreshAll();
+}
+
+// --- hop distance (party panel, wide mode) ---
+
+function bfsHops(start) {
+  const dist = new Map();
+  if (!start) return dist;
+  dist.set(start, 0);
+  const adjacency = new Map();
+  for (const c of state.graph.connections) {
+    if (!adjacency.has(c.zone_a)) adjacency.set(c.zone_a, []);
+    if (!adjacency.has(c.zone_b)) adjacency.set(c.zone_b, []);
+    adjacency.get(c.zone_a).push(c.zone_b);
+    adjacency.get(c.zone_b).push(c.zone_a);
+  }
+  const queue = [start];
+  while (queue.length) {
+    const z = queue.shift();
+    const d = dist.get(z);
+    for (const n of adjacency.get(z) || []) {
+      if (!dist.has(n)) { dist.set(n, d + 1); queue.push(n); }
+    }
+  }
+  return dist;
+}
+
 // --- rendering ---
 
 let graphView;
@@ -219,19 +329,25 @@ function render() {
     positions: state.positions,
   });
 
+  renderTopbarCounts();
   renderParty(shown);
   renderZoneDetail(shown);
-  renderChests(shown);
-  renderResources(shown);
-  renderConnections(shown);
   renderFollowOptions();
+  syncAutoCenterCheckbox();
 
   el('reset-view').onclick = () => graphView.resetView();
+}
+
+function renderTopbarCounts() {
+  el('zone-portal-count').textContent = `${state.zones.size} zones · ${state.graph.connections.length} portals tracked`;
+  el('room-pill-count').textContent = `${state.graph.presence.length} linked`;
 }
 
 function renderParty(shown) {
   const rows = el('party-rows');
   rows.innerHTML = '';
+
+  const hops = state.partyWide ? bfsHops(ownZone()) : null;
 
   const self = state.graph.presence.find((p) => p.player_name === state.selfName);
   const entries = [];
@@ -245,14 +361,23 @@ function renderParty(shown) {
 
   for (const entry of entries) {
     const row = document.createElement('div');
-    row.className = 'party-row';
+    row.className = 'party-row' + (entry.isSelf ? ' is-self' : '');
+
     const swatch = document.createElement('span');
     swatch.className = 'swatch';
     swatch.style.color = entry.isSelf ? '#43e0c5' : playerColor(entry.name);
     swatch.textContent = '●';
-    const label = document.createElement('span');
-    label.className = 'grow';
-    label.textContent = entry.zone ? `${entry.name} — ${entry.zone}` : `${entry.name} — (unknown)`;
+
+    const nameZone = document.createElement('div');
+    nameZone.className = 'name-zone';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'p-name';
+    nameEl.textContent = entry.name;
+    const zoneEl = document.createElement('div');
+    zoneEl.className = 'p-zone';
+    zoneEl.textContent = entry.zone || '(unknown)';
+    nameZone.append(nameEl, zoneEl);
+
     const age = document.createElement('span');
     age.className = 'dim';
     if (entry.isSelf) {
@@ -261,11 +386,32 @@ function renderParty(shown) {
       age.textContent = fmtAge(entry.age);
       if (entry.age > PRESENCE_STALE_MS) age.classList.add('stale');
     }
-    const goto = document.createElement('button');
-    goto.textContent = 'Go to';
-    goto.disabled = !entry.zone;
-    goto.onclick = () => selectZone(entry.zone);
-    row.append(swatch, label, age, goto);
+
+    row.append(swatch, nameZone);
+
+    if (hops && !entry.isSelf) {
+      const hopBox = document.createElement('div');
+      const d = entry.zone ? hops.get(entry.zone) : undefined;
+      const hopVal = document.createElement('div');
+      hopVal.className = 'p-hops';
+      hopVal.textContent = d === undefined ? '—' : String(d);
+      const hopLabel = document.createElement('div');
+      hopLabel.className = 'p-hops-label';
+      hopLabel.textContent = 'from me';
+      hopBox.append(hopVal, hopLabel);
+      row.append(hopBox);
+    }
+
+    row.append(age);
+
+    if (!entry.isSelf) {
+      const goto = document.createElement('button');
+      goto.textContent = 'Go to';
+      goto.disabled = !entry.zone;
+      goto.onclick = () => selectZone(entry.zone);
+      row.append(goto);
+    }
+
     rows.appendChild(row);
   }
 
@@ -281,11 +427,23 @@ function renderParty(shown) {
     selfSelect.appendChild(opt);
   }
   selfSelect.value = names.includes(prevValue) ? prevValue : state.selfName;
+
+  el('party-count').textContent = `${entries.filter((e) => e.zone).length} / ${entries.length} online`;
+  el('rail-avatar').textContent = initials(state.selfName);
+  el('rail-avatar').title = state.selfName || 'No self set';
 }
 
 el('self-select').addEventListener('change', (e) => {
   state.selfName = e.target.value;
   localStorage.setItem(LS_SELF, state.selfName);
+  if (state.autoCenter) applyAutoCenter();
+  render();
+});
+
+el('party-toggle').addEventListener('click', () => {
+  state.partyWide = !state.partyWide;
+  el('sidebar').classList.toggle('wide', state.partyWide);
+  el('party-toggle').textContent = state.partyWide ? 'compact' : 'expand';
   render();
 });
 
@@ -310,79 +468,159 @@ el('follow-select').addEventListener('change', (e) => {
   refreshAll();
 });
 
-el('show-all').addEventListener('change', (e) => {
-  state.showAll = e.target.checked;
+function applyAutoCenter() {
+  if (!state.selfName) return;
+  state.followName = state.selfName;
+  state.selectedZone = '';
   graphView.userMoved = false;
-  refreshAll();
+}
+
+function syncAutoCenterCheckbox() {
+  el('auto-center').checked = state.autoCenter && !!state.selfName && state.followName === state.selfName;
+}
+
+el('auto-center').addEventListener('change', (e) => {
+  state.autoCenter = e.target.checked;
+  if (state.autoCenter) {
+    applyAutoCenter();
+    refreshAll();
+  } else {
+    render();
+  }
 });
 
+function setShowAll(value) {
+  state.showAll = value;
+  el('show-all').checked = value;
+  el('rail-layers').classList.toggle('on', value);
+  graphView.userMoved = false;
+  refreshAll();
+}
+
+el('show-all').addEventListener('change', (e) => setShowAll(e.target.checked));
+el('rail-layers').addEventListener('click', () => setShowAll(!state.showAll));
+
+el('rail-timers').addEventListener('click', () => {
+  state.showLabels = !state.showLabels;
+  el('rail-timers').classList.toggle('on', state.showLabels);
+  graphView.setShowLabels(state.showLabels);
+});
+
+el('rail-fit').addEventListener('click', () => graphView.resetView());
+el('zoom-in').addEventListener('click', () => graphView.zoomBy(1.25));
+el('zoom-out').addEventListener('click', () => graphView.zoomBy(1 / 1.25));
+
+// --- zone detail slide panel ---
+
 function renderZoneDetail(zone) {
-  const box = el('zone-detail');
-  if (!zone) { box.hidden = true; return; }
-  const info = state.zones.get(zone.toLowerCase());
-  if (!info) { box.hidden = true; return; }
-  box.hidden = false;
-  const lines = [`<b>${escapeHtml(zone)}</b>`];
+  const panel = el('zone-detail');
+  const info = zone ? state.zones.get(zone.toLowerCase()) : null;
+  if (!zone || !info) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+
+  el('zone-detail-dot').style.background = MAP_ZONE_COLORS[zoneMapColor(info.type)];
+  el('zone-detail-name').textContent = zone;
   let typeLine = typeLabel(info.type);
   if (info.tier) typeLine += ` · T${info.tier}`;
-  lines.push(escapeHtml(typeLine));
+  el('zone-detail-type').textContent = typeLine;
+
+  const conns = state.graph.connections
+    .filter((c) => c.zone_a === zone || c.zone_b === zone)
+    .sort((a, b) => new Date(a.expires_at) - new Date(b.expires_at));
   const chestTotal = Object.values(info.chests || {}).reduce((a, b) => a + b, 0);
-  if (chestTotal) lines.push(`Chests: ${escapeHtml(chestSummary(info))}`);
-  if ((info.resource_spots || []).length) {
-    lines.push(`Resources: ${escapeHtml(resourceSpotSummary(info))}`);
-  } else if ((info.resources || []).length) {
-    lines.push(`Resources: ${escapeHtml(resourceSummary(info))}`);
+  const crewHere = state.graph.presence.filter((p) => p.zone === zone).length
+    + (ownZone() === zone ? 1 : 0);
+
+  const chips = el('zone-detail-chips');
+  chips.innerHTML = '';
+  chips.appendChild(makeChip(`${conns.length} exit${conns.length === 1 ? '' : 's'}`));
+  if (chestTotal) chips.appendChild(makeChip(`${chestTotal} chest${chestTotal === 1 ? '' : 's'}`));
+  if (crewHere) chips.appendChild(makeChip(`${crewHere} crew here`, true));
+
+  renderPortals(zone, conns);
+  renderZoneChests(info);
+  renderZoneResources(info);
+
+  el('zone-add-from-here').onclick = () => {
+    el('add-from').value = zone;
+    el('add-to').value = '';
+    openAddDialog();
+  };
+}
+
+function makeChip(text, crew) {
+  const span = document.createElement('span');
+  span.className = 'chip' + (crew ? ' crew' : '');
+  span.textContent = text;
+  return span;
+}
+
+function renderPortals(zone, conns) {
+  const section = el('zone-portals-section');
+  section.hidden = !conns.length;
+  if (!conns.length) return;
+  const box = el('zone-portals');
+  box.innerHTML = '';
+  for (const conn of conns) {
+    const other = conn.zone_a === zone ? conn.zone_b : conn.zone_a;
+    const otherInfo = state.zones.get(other.toLowerCase());
+    const msLeft = new Date(conn.expires_at) - Date.now();
+
+    const row = document.createElement('div');
+    row.className = 'portal-row';
+
+    const dot = document.createElement('span');
+    dot.className = 'zone-dot';
+    dot.style.background = otherInfo ? MAP_ZONE_COLORS[zoneMapColor(otherInfo.type)] : MAP_ZONE_COLORS.blue;
+
+    const mid = document.createElement('div');
+    mid.className = 'grow';
+    const toEl = document.createElement('div');
+    toEl.className = 'to';
+    toEl.textContent = otherInfo && otherInfo.tier ? `${other} · T${otherInfo.tier}` : other;
+    const kindEl = document.createElement('div');
+    kindEl.className = 'kind';
+    kindEl.textContent = conn.reported_by ? `reported by ${conn.reported_by}` : 'manually added';
+    mid.append(toEl, kindEl);
+
+    const right = document.createElement('div');
+    const leftEl = document.createElement('div');
+    leftEl.className = 'left mono';
+    leftEl.style.color = edgeColor(msLeft);
+    leftEl.textContent = fmtTd(msLeft);
+    const closesEl = document.createElement('div');
+    closesEl.className = 'closes';
+    const d = new Date(conn.expires_at);
+    closesEl.textContent = `closes ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    right.append(leftEl, closesEl);
+
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '×';
+    del.title = 'Delete this connection';
+    del.onclick = () => deleteConnection(conn);
+
+    row.append(dot, mid, right, del);
+    box.appendChild(row);
   }
-  if (info.dungeons && Object.keys(info.dungeons).length) {
-    lines.push(`Dungeons: ${escapeHtml(dungeonSummary(info))}`);
-  }
-  box.innerHTML = lines.join('<br>');
 }
 
-function chestSummary(info) {
-  const parts = CHEST_KINDS.filter((k) => info.chests && info.chests[k]).map(
-    (k) => `${info.chests[k]}× ${CHEST_LABELS[k]}`,
-  );
-  return parts.length ? parts.join(', ') : 'none';
-}
-
-function resourceSpotSummary(info) {
-  const parts = (info.resource_spots || []).map((s) => `${s.name} ×${s.count}`);
-  return parts.length ? parts.join(', ') : 'none';
-}
-
-function resourceSummary(info) {
-  const byName = new Map();
-  for (const r of info.resources || []) {
-    if (!byName.has(r.name)) byName.set(r.name, []);
-    byName.get(r.name).push(r);
-  }
-  const parts = [];
-  for (const name of [...byName.keys()].sort()) {
-    const tiers = byName.get(name).sort((a, b) => a.tier - b.tier).map((r) => `T${r.tier}×${r.count}`);
-    parts.push(`${name}: ${tiers.join(', ')}`);
-  }
-  return parts.join(' · ');
-}
-
-function dungeonSummary(info) {
-  return Object.entries(info.dungeons || {}).sort().map(([k, n]) => `${n}× ${k}`).join(', ');
-}
-
-function renderChests(zone) {
-  const panel = el('chest-panel');
-  const info = zone ? state.zones.get(zone.toLowerCase()) : null;
-  const chests = info ? info.chests || {} : {};
+function renderZoneChests(info) {
+  const section = el('zone-chests-section');
+  const chests = info.chests || {};
   const rows = CHEST_KINDS.filter((k) => chests[k]);
-  panel.hidden = !zone || !rows.length;
-  if (panel.hidden) return;
-  panel.querySelector('h2').textContent = `Chests in ${zone}`;
-  const box = panel.querySelector('.rows');
+  section.hidden = !rows.length;
+  if (!rows.length) return;
+  const box = el('zone-chests');
   box.innerHTML = '';
   for (const kind of rows) {
     const row = document.createElement('div');
     row.className = 'kv-row';
     const swatch = document.createElement('span');
+    swatch.className = 'swatch';
     swatch.style.color = CHEST_COLORS[CHEST_COLOR_KEY[kind]];
     swatch.textContent = chestIsBig(kind) ? '◼' : '●';
     const label = document.createElement('span');
@@ -395,19 +633,18 @@ function renderChests(zone) {
   }
 }
 
-function renderResources(zone) {
-  const panel = el('resource-panel');
-  const info = zone ? state.zones.get(zone.toLowerCase()) : null;
-  const spots = info ? info.resource_spots || [] : [];
-  panel.hidden = !spots.length;
-  if (panel.hidden) return;
-  panel.querySelector('h2').textContent = `Resources in ${zone}`;
-  const box = panel.querySelector('.rows');
+function renderZoneResources(info) {
+  const section = el('zone-resources-section');
+  const spots = info.resource_spots || [];
+  section.hidden = !spots.length;
+  if (!spots.length) return;
+  const box = el('zone-resources');
   box.innerHTML = '';
   for (const spot of spots) {
     const row = document.createElement('div');
     row.className = 'kv-row';
     const swatch = document.createElement('span');
+    swatch.className = 'swatch';
     swatch.style.color = RESOURCE_COLORS[(spot.name || '').toLowerCase()] || '#888888';
     swatch.textContent = '●';
     const label = document.createElement('span');
@@ -420,39 +657,7 @@ function renderResources(zone) {
   }
 }
 
-function renderConnections(zone) {
-  const panel = el('connections-panel');
-  const conns = zone
-    ? state.graph.connections
-        .filter((c) => c.zone_a === zone || c.zone_b === zone)
-        .sort((a, b) => new Date(a.expires_at) - new Date(b.expires_at))
-    : [];
-  panel.hidden = !zone;
-  if (panel.hidden) return;
-  panel.querySelector('h2').textContent = `Connections from ${zone}`;
-  const box = panel.querySelector('.rows');
-  box.innerHTML = '';
-  for (const conn of conns) {
-    const other = conn.zone_a === zone ? conn.zone_b : conn.zone_a;
-    const row = document.createElement('div');
-    row.className = 'kv-row';
-    const label = document.createElement('span');
-    label.className = 'grow';
-    label.textContent = `${other} — ${fmtTd(new Date(conn.expires_at) - Date.now())}`;
-    const del = document.createElement('button');
-    del.textContent = '×';
-    del.title = 'Delete this connection';
-    del.onclick = () => deleteConnection(conn);
-    row.append(label, del);
-    box.appendChild(row);
-  }
-}
-
-function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
-}
+el('zone-detail-close').addEventListener('click', clearShown);
 
 // --- connection mutation ---
 
@@ -465,13 +670,60 @@ async function deleteConnection(conn) {
   refreshAll();
 }
 
-el('add-connection').addEventListener('click', () => {
+// --- add connection dialog ---
+
+const PRESETS = [['30m', 30], ['1h', 60], ['3h', 180], ['6h', 360], ['12h', 720]];
+
+function renderAddPresets() {
+  const box = el('add-presets');
+  box.innerHTML = '';
+  const total = (Number(el('add-hours').value) || 0) * 60 + (Number(el('add-minutes').value) || 0);
+  for (const [label, mins] of PRESETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.className = total === mins ? 'on' : '';
+    btn.onclick = () => {
+      el('add-hours').value = Math.floor(mins / 60);
+      el('add-minutes').value = mins % 60;
+      renderAddPresets();
+      updateClosesAt();
+    };
+    box.appendChild(btn);
+  }
+}
+
+function updateClosesAt() {
+  const hours = Number(el('add-hours').value) || 0;
+  const minutes = Number(el('add-minutes').value) || 0;
+  const total = hours * 60 + minutes;
+  const d = new Date(Date.now() + total * 60000);
+  el('add-closes-at').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  renderAddPresets();
+}
+
+el('add-hours').addEventListener('input', updateClosesAt);
+el('add-minutes').addEventListener('input', updateClosesAt);
+
+function openAddDialog() {
   el('add-error').textContent = '';
-  el('add-from').value = '';
-  el('add-to').value = '';
+  if (!el('add-from').value) el('add-from').value = '';
   el('add-hours').value = 1;
   el('add-minutes').value = 0;
+  el('add-room-name').textContent = state.room;
+  updateClosesAt();
   el('add-connection-dialog').showModal();
+}
+
+el('add-connection').addEventListener('click', () => {
+  el('add-from').value = '';
+  el('add-to').value = '';
+  openAddDialog();
+});
+el('rail-add').addEventListener('click', () => {
+  el('add-from').value = '';
+  el('add-to').value = '';
+  openAddDialog();
 });
 
 el('add-confirm').addEventListener('click', async (e) => {
@@ -507,22 +759,112 @@ el('add-confirm').addEventListener('click', async (e) => {
   selectZone(a.name);
 });
 
-// --- zone search ---
+// --- search overlay ---
 
-el('zone-search').addEventListener('change', (e) => {
-  const zone = state.zones.get(e.target.value.trim().toLowerCase());
-  if (zone) {
-    selectZone(zone.name);
-    e.target.value = '';
+function renderSearchResults(query) {
+  const box = el('search-results');
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const matches = [...state.zones.values()]
+    .filter((z) => z.name.toLowerCase().includes(q))
+    .slice(0, 8);
+  box.innerHTML = '';
+  if (!matches.length) {
+    box.hidden = true;
+    return;
+  }
+  for (const z of matches) {
+    const row = document.createElement('div');
+    row.className = 'search-result';
+    const dot = document.createElement('span');
+    dot.className = 'zone-dot';
+    dot.style.background = MAP_ZONE_COLORS[zoneMapColor(z.type)];
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = z.name;
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = z.tier ? `T${z.tier}` : typeLabel(z.type);
+    row.append(dot, name, meta);
+    row.onmousedown = (e) => {
+      e.preventDefault();
+      selectZone(z.name);
+      el('zone-search').value = '';
+      box.hidden = true;
+    };
+    box.appendChild(row);
+  }
+  box.hidden = false;
+}
+
+el('zone-search').addEventListener('input', (e) => renderSearchResults(e.target.value));
+el('zone-search').addEventListener('focus', (e) => renderSearchResults(e.target.value));
+el('zone-search').addEventListener('blur', () => {
+  setTimeout(() => { el('search-results').hidden = true; }, 120);
+});
+el('zone-search').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const first = el('search-results').querySelector('.search-result');
+    if (first) first.dispatchEvent(new MouseEvent('mousedown'));
+  } else if (e.key === 'Escape') {
+    el('zone-search').value = '';
+    el('search-results').hidden = true;
+    el('zone-search').blur();
   }
 });
+el('rail-search').addEventListener('click', () => el('zone-search').focus());
+
+// --- legend (static, derived from the real color constants) ---
+
+function renderLegend() {
+  const zoneRows = [
+    ['blue', 'Blue zone'],
+    ['yellow', 'Yellow zone'],
+    ['red', 'Red zone'],
+    ['black', 'Black zone'],
+    ['road', 'Roads of Avalon'],
+  ];
+  const zonesBox = el('legend-zones');
+  zonesBox.innerHTML = '';
+  for (const [key, label] of zoneRows) {
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    const dot = document.createElement('span');
+    dot.className = 'swatch-dot';
+    dot.style.background = MAP_ZONE_COLORS[key];
+    const text = document.createElement('span');
+    text.textContent = label;
+    row.append(dot, text);
+    zonesBox.appendChild(row);
+  }
+
+  const edgeRows = [
+    [edgeColor(61 * 60000), '60m+ left'],
+    [edgeColor(30 * 60000), '20–60m left'],
+    [edgeColor(10 * 60000), 'closing soon'],
+  ];
+  const edgesBox = el('legend-edges');
+  edgesBox.innerHTML = '';
+  for (const [color, label] of edgeRows) {
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    const line = document.createElement('span');
+    line.className = 'swatch-line';
+    line.style.background = color;
+    const text = document.createElement('span');
+    text.textContent = label;
+    row.append(line, text);
+    edgesBox.appendChild(row);
+  }
+}
 
 graphView = null; // assigned in startApp
 
-// --- graph delete callback wiring happens after graphView is created ---
-
 async function startApp() {
-  el('token-gate').hidden = true;
   el('app').hidden = false;
 
   graphView = new GraphView(el('graph-canvas'), {
@@ -530,19 +872,15 @@ async function startApp() {
     onDeleteEdge: (conn) => deleteConnection(conn),
   });
 
+  el('rail-timers').classList.toggle('on', state.showLabels);
+  el('rail-layers').classList.toggle('on', state.showAll);
+  renderLegend();
+
   await loadZones();
-  const room = await loadRooms();
-  if (room) setRoom(room);
+  await autoJoin();
 
   setInterval(render, 1000); // ticks countdowns/ages without a refetch
   setInterval(refreshAll, 20000); // fallback in case a websocket event was missed
 }
 
-if (state.token) {
-  verifyToken(state.token).then((ok) => {
-    if (ok) startApp();
-    else showTokenGate('Saved token was rejected — enter it again.');
-  });
-} else {
-  showTokenGate();
-}
+startApp();

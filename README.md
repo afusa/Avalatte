@@ -10,8 +10,10 @@
   button, and a Calibrate walkthrough) — no console window.
 - **`server/`** — a FastAPI server, normally run once in Docker, that merges
   everyone's sightings into one shared map and serves it as a web page.
-  Anyone with the room's token can open it in a browser; no agent required
-  just to look.
+  Rooms aren't publicly listed or readable — you need the room's own
+  password to open one, agent or browser alike — and a room only exists
+  while someone's connected to it: it and everything in it disappear once
+  the last viewer leaves.
 
 It only *reads* pixels — no packet sniffing, no memory reading, no input
 automation. Capture is **manual only**: nothing ever touches the screen
@@ -27,7 +29,6 @@ though this tool never reads memory or sends input.
 ```
 git clone <this repo>
 cd Avalatte
-echo AVALATTE_TOKEN=your-shared-secret > .env
 docker compose up -d --build
 ```
 
@@ -36,7 +37,8 @@ docker compose up -d --build
 1. Get the built agent (see [Building the agent](#building-the-agent)) plus
    `agent/Avalatte.Agent/avalatte-agent.template.json`.
 2. Rename the template to `avalatte-agent.json` next to the exe, and fill in
-   the real shared token (get it from whoever hosts the server).
+   the room name and its password (get both from whoever hosts the server —
+   whoever pushes or views a room first is the one who sets its password).
 3. Run `Avalatte.exe`. First launch walks you through picking a name and
    calibrating; it then sits in the system tray.
 4. In Albion (borderless or windowed, not exclusive fullscreen): open the
@@ -76,9 +78,10 @@ there's no config value or menu toggle that brings back continuous scanning,
 since the capability doesn't exist in the code at all.
 
 The server address is fixed (`Config.FixedServerUrl` in `agent/Avalatte.Agent/Config.cs`)
-— there's no in-app way to point the agent at a different server. `room` and
-your player name are normal, editable settings (via the dashboard or the
-config file); the server *address* just isn't one of them, on purpose.
+— there's no in-app way to point the agent at a different server. `room`,
+its password, and your player name are normal, editable settings (via the
+dashboard or the config file); the server *address* just isn't one of them,
+on purpose.
 
 ### Agent configuration (`avalatte-agent.json`, next to the exe)
 
@@ -89,7 +92,7 @@ plain JSON file, hand-edited:
 |---|---|
 | `playerName` | shown to guildmates as the reporter of a sighting — set via onboarding/dashboard |
 | `room` | which shared map on the server — set via the dashboard |
-| `token` | shared secret, must match the server's `AVALATTE_TOKEN` |
+| `roomPassword` | that room's password — whoever's first to touch a room sets it; everyone after must match it — set via the dashboard |
 | `windowTitle` | substring of the game window's title to capture (default `albion online`); `""` = capture whole monitor |
 | `monitor` | fallback monitor if window capture is disabled (1 = primary) |
 | `captureHotkey` | global hotkey for a capture, e.g. `"f9"` or `"ctrl+f9"` |
@@ -100,9 +103,9 @@ plain JSON file, hand-edited:
 | `localPort` | port for the agent's own dashboard (default 8422) |
 
 `agent/Avalatte.Agent/avalatte-agent.template.json` is the distributable
-starting point — it ships with the real server URL but a **placeholder**
-token; swap in the real one before handing it to a guildmate (never commit
-the real token).
+starting point — it ships with the real server URL but a blank
+`roomPassword`; fill in the real one before handing it to a guildmate (never
+commit a real room password).
 
 ### Debugging a bad reading
 
@@ -151,11 +154,22 @@ matching test suite in `agent/Avalatte.Agent.Tests` — see
 ## Guild sharing
 
 One person runs the server (see [Running the server in Docker](#running-the-server-in-docker)).
-Everyone else points their agent at it — same `serverUrl` and `token` for
-everyone, `room` picks which map within that server (e.g. one room per guild,
-if a server hosts more than one). Every accepted sighting is pushed and
-broadcast over a websocket to everyone viewing the shared page; deleting a
-mis-created connection there also propagates the same way.
+Everyone else points their agent at it — same `serverUrl` for everyone,
+`room` (plus its password) picks which map within that server (e.g. one room
+per guild, if a server hosts more than one). Whoever's first to push to or
+view a room sets its password; everyone after must know it too — rooms
+aren't listed anywhere, so sharing the name and password out of band (e.g. in
+Discord) is how people find each other's room. Every accepted sighting is
+pushed and broadcast over a websocket to everyone viewing the shared page;
+deleting a mis-created connection there also propagates the same way.
+
+Rooms are temporary and memory-only: a room and everything in it
+(connections, presence, password) is torn down once the last browser tab
+watching its shared map page disconnects (with a short grace period so a
+page reload doesn't wipe it), or whenever the server restarts. Agents can
+still push to a room nobody's currently viewing — it just won't survive a
+restart until someone opens the map page. Once a room is gone, the next
+person to use that name starts fresh and picks a new password.
 
 ### Running the server in Docker
 
@@ -166,21 +180,17 @@ FastAPI/uvicorn), so it's a small, self-contained image:
 docker compose up -d --build
 ```
 
-Set `AVALATTE_TOKEN` first, either in a `.env` file next to
-`docker-compose.yml` or in the environment — `docker-compose.yml` refuses to
-start without it. Connection history is kept in a named volume
-(`avalatte-data`, mounted at `/data`) so it survives container recreation.
-`data/zones.json` is baked into the image at build time — re-run
-`avalatte fetch-zones` (below) and rebuild to refresh it.
+No secrets to configure — auth is per-room passwords, set by whoever uses a
+room first, not a server-wide token. `data/zones.json` is baked into the
+image at build time — re-run `avalatte fetch-zones` (below) and rebuild to
+refresh it. Room data is memory-only (see [Guild sharing](#guild-sharing)),
+so there's nothing to volume-mount for persistence.
 
 Without compose:
 
 ```
 docker build -t avalatte-server .
-docker run -d --name avalatte-server -p 8420:8420 \
-  -e AVALATTE_TOKEN=oursecret \
-  -v avalatte-data:/data \
-  avalatte-server
+docker run -d --name avalatte-server -p 8420:8420 avalatte-server
 ```
 
 ### Zone data maintenance (Python)
@@ -193,7 +203,7 @@ python -m venv .venv
 .venv\Scripts\pip install -e .[server,dev]
 avalatte fetch-zones        # builds data/zones.json from ao-bin-dumps
 avalatte import-mapdata path\to\mapdata.json   # adds per-map chest data
-avalatte serve --token <secret>   # same server as docker compose, run directly
+avalatte serve                    # same server as docker compose, run directly
 ```
 
 - `avalatte fetch-zones` — downloads the current zone list from the
@@ -205,8 +215,9 @@ avalatte serve --token <secret>   # same server as docker compose, run directly
 
 ## The shared map page
 
-Open the server's URL in a browser (a room picker is built in — one Docker
-deployment can serve more than one guild/group).
+Open the server's URL in a browser — it'll ask for a room name and password
+(a room join dialog is built in, so one Docker deployment can serve more than
+one guild/group, each in its own password-protected room).
 
 Pick a zone (search, or click a node) to center the graph on it; connected
 maps fan out in rings. The layout is a radial tree — each branch gets an arc

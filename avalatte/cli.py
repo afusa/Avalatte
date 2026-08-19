@@ -61,9 +61,6 @@ def cmd_import_mapdata(cfg: Config, args) -> int:
 
 
 def cmd_serve(cfg: Config, args) -> int:
-    import os
-
-    os.environ["AVALATTE_TOKEN"] = args.token
     import uvicorn
 
     uvicorn.run("server.main:app", host=args.host, port=args.port)
@@ -78,7 +75,6 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("import-mapdata")
     p.add_argument("path", nargs="?", help="path to mapdata.json (remembered after first use)")
     p = sub.add_parser("serve")
-    p.add_argument("--token", required=True)
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=8420)
 

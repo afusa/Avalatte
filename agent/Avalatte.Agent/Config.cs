@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 namespace Avalatte.Agent;
 
 /// <summary>
-/// Local agent configuration. Server address/token are still plain, settable
-/// fields here (same as PlayerName/Room) — there's just no in-app "Connect to
+/// Local agent configuration. Server address is still a plain, settable
+/// field here (same as PlayerName/Room) — there's just no in-app "Connect to
 /// a different server" dialog, and no solo/read-only mode: the agent always
 /// captures and always pushes to this one configured server.
 /// </summary>
@@ -20,7 +20,10 @@ public sealed class AgentConfig
 
     public string ServerUrl { get; set; } = FixedServerUrl;
     public string Room { get; set; } = "default";
-    public string Token { get; set; } = "";
+    // Rooms aren't publicly readable: whoever's first to push to/view a room
+    // sets its password on the server, and everyone after has to match it.
+    // Rooms are temporary — this only matters until the room empties out.
+    public string RoomPassword { get; set; } = "";
 
     public string WindowTitle { get; set; } = "albion online";
     public int Monitor { get; set; } = 1;
@@ -94,7 +97,7 @@ public sealed class AgentConfig
         // FixedServerUrl above), so a stale value from an old install
         // shouldn't be able to override it.
         cfg.Room = S("room", cfg.Room);
-        cfg.Token = S("token", cfg.Token);
+        cfg.RoomPassword = S("room_password", cfg.RoomPassword);
         cfg.WindowTitle = S("window_title", cfg.WindowTitle);
         cfg.Monitor = I("monitor", cfg.Monitor);
         cfg.TooltipCropW = I("tooltip_crop_w", cfg.TooltipCropW);

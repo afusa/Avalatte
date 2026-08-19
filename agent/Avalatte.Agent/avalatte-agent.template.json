@@ -2,7 +2,7 @@
   "playerName": "",
   "serverUrl": "https://map.afusaandco.com",
   "room": "default",
-  "token": "REPLACE_WITH_THE_REAL_SHARED_TOKEN",
+  "roomPassword": "",
   "windowTitle": "albion online",
   "monitor": 1,
   "tooltipCropW": 560,

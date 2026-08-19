@@ -34,6 +34,13 @@
          non-idempotent task a second time, so this is the real opt-out. -->
     <PublishIISAssets>false</PublishIISAssets>
     <IsWebConfigTransformDisabled>true</IsWebConfigTransformDisabled>
+    <!-- `dotnet publish -o publish` puts its output inside the project
+         folder, but unlike bin/obj that path isn't excluded from the SDK's
+         implicit item globs by default — so a publish run would otherwise
+         treat its own previous output as project content and copy it into
+         a new nested publish/publish/, compounding worse on every run
+         (matches the publish*/ pattern .gitignore already uses). -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);publish*/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

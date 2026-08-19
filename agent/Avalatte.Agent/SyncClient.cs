@@ -6,12 +6,16 @@ public interface ISyncClient
 {
     Task PushConnectionAsync(string zoneA, string zoneB, DateTimeOffset expiresAt);
     Task PushPresenceAsync(string zone);
+
+    // Result of the most recent push attempt (of either kind) — best-effort
+    // "is the server reachable" signal for the dashboard, not a health check.
+    bool LastPushSucceeded { get; }
 }
 
 /// <summary>Push-only client for the Avalatte sync server. Unlike the Python
 /// desktop client's SyncClient, this never pulls or listens — the agent no
 /// longer renders a graph of its own, so there's nothing locally to keep in
-/// sync. Server address/room/token are fixed configuration, not a runtime
+/// sync. Server address/room are fixed configuration, not a runtime
 /// choice.</summary>
 public sealed class SyncClient : ISyncClient, IDisposable
 {
@@ -28,7 +32,6 @@ public sealed class SyncClient : ISyncClient, IDisposable
             BaseAddress = new Uri(config.ServerUrl),
             Timeout = TimeSpan.FromSeconds(5),
         };
-        _http.DefaultRequestHeaders.Add("X-Avalatte-Token", config.Token);
     }
 
     public async Task PushConnectionAsync(string zoneA, string zoneB, DateTimeOffset expiresAt)
@@ -50,6 +53,12 @@ public sealed class SyncClient : ISyncClient, IDisposable
     {
         try
         {
+            // Set fresh each call rather than once in the constructor:
+            // RoomPassword can change at runtime via the dashboard's Player
+            // &amp; Room panel, and _config is the same mutable instance the
+            // rest of the agent reads/writes.
+            _http.DefaultRequestHeaders.Remove("X-Avalatte-Room-Password");
+            _http.DefaultRequestHeaders.Add("X-Avalatte-Room-Password", _config.RoomPassword);
             var resp = await _http.PostAsJsonAsync(path, payload, typeInfo);
             LastPushSucceeded = resp.IsSuccessStatusCode;
         }

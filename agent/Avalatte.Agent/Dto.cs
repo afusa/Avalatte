@@ -12,21 +12,34 @@ internal record StatusResponse(
     bool Running,
     string PlayerName,
     string Room,
+    string RoomPassword,
     string ServerUrl,
     string CaptureHotkey,
     string CurrentZone,
+    string? CurrentZoneSeenAt,
     string LastReading,
+    string? LastReadingAt,
     int FramesScanned,
+    bool ServerReachable,
+    double[] MapTitleRect,
+    List<CaptureLogEntry> RecentCaptures,
     List<string> Errors);
+
+// One outcome per manual capture (hotkey press or "Capture Now" click) — the
+// agent never polls, so this is a short, meaningful log rather than noise.
+// State is "sent" | "skipped" | "failed".
+public record CaptureLogEntry(string Time, string Label, string State);
+
+internal record PauseResponse(bool Running);
 
 internal record CalibrateResult(List<string> Lines, string? MatchedZone);
 
 internal record CalibrateRect(double X, double Y, double W, double H);
 
-// Either field may be omitted (null) to leave it unchanged — the onboarding
+// Any field may be omitted (null) to leave it unchanged — the onboarding
 // walkthrough's name step sends just PlayerName, while the dashboard's
-// combined Player &amp; Room panel sends both together.
-internal record ProfileUpdate(string? PlayerName, string? Room);
+// combined Player &amp; Room panel sends all three together.
+internal record ProfileUpdate(string? PlayerName, string? Room, string? RoomPassword);
 
 internal record ErrorResponse(string Error);
 
@@ -49,6 +62,8 @@ internal record PresencePushPayload(
     PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(AgentConfig))]
 [JsonSerializable(typeof(StatusResponse))]
+[JsonSerializable(typeof(CaptureLogEntry))]
+[JsonSerializable(typeof(PauseResponse))]
 [JsonSerializable(typeof(CalibrateResult))]
 [JsonSerializable(typeof(CalibrateRect))]
 [JsonSerializable(typeof(ConnectionPushPayload))]

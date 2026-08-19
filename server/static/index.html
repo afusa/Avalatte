@@ -4,102 +4,195 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Avalatte</title>
+<link rel="icon" href="/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Spectral:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
-<div id="token-gate">
-  <div class="token-box">
-    <h1>Avalatte</h1>
-    <label>Server token
-      <input id="token-input" type="password" autocomplete="off">
-    </label>
-    <button id="token-submit">Continue</button>
-    <p id="token-error" class="error"></p>
-  </div>
-</div>
-
 <div id="app" hidden>
   <header id="topbar">
+    <img class="brand-logo" src="/logo.png" alt="">
     <div class="brand">Avalatte</div>
-    <div class="room-picker">
-      <label for="room-select">Room</label>
-      <select id="room-select"></select>
-      <input id="room-new" placeholder="new room…" size="12">
-      <button id="room-join">Join</button>
+    <div class="topbar-sep"></div>
+
+    <button id="room-pill" class="pill-btn" title="Switch room">
+      <span class="dot online"></span>
+      <span id="room-pill-name">—</span>
+      <span id="room-pill-count" class="mono dim"></span>
+      <span class="caret">&#9662;</span>
+    </button>
+
+    <div id="conn-status" class="status-pill dim">
+      <span class="dot"></span>
+      <span id="conn-status-text"></span>
     </div>
-    <div id="conn-status" class="dim"></div>
+
+    <div class="grow"></div>
+    <div id="zone-portal-count" class="mono dim"></div>
   </header>
 
   <main>
+    <nav id="tool-rail">
+      <button id="rail-search" class="rail-btn" title="Search zone">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>
+      </button>
+      <button id="rail-add" class="rail-btn accent" title="Add connection">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"></path></svg>
+      </button>
+      <button id="rail-fit" class="rail-btn" title="Fit view">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
+      </button>
+      <button id="rail-timers" class="rail-btn toggle" title="Show/hide timer labels">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg>
+      </button>
+      <div class="rail-sep"></div>
+      <button id="rail-layers" class="rail-btn toggle" title="Show all maps, including unconnected">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg>
+      </button>
+      <div class="grow"></div>
+      <div id="rail-avatar" class="avatar" title=""></div>
+    </nav>
+
     <div id="graph-pane">
+      <div class="grid-dots"></div>
       <canvas id="graph-canvas"></canvas>
+
+      <div id="search-overlay">
+        <div class="search-bar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>
+          <input id="zone-search" placeholder="Jump to zone…" autocomplete="off">
+        </div>
+        <div id="search-results" hidden></div>
+      </div>
+
+      <div id="legend" class="floating-panel">
+        <div class="floating-title">Legend</div>
+        <div id="legend-zones"></div>
+        <div class="legend-sep"></div>
+        <div id="legend-edges"></div>
+      </div>
+
+      <div id="zoom-controls">
+        <button id="zoom-out" title="Zoom out">&minus;</button>
+        <button id="zoom-in" title="Zoom in">+</button>
+        <button id="reset-view">Reset view</button>
+      </div>
+
+      <aside id="zone-detail" hidden>
+        <div class="zone-detail-header">
+          <span id="zone-detail-dot" class="zone-dot"></span>
+          <div class="grow">
+            <div id="zone-detail-name" class="zone-detail-name"></div>
+            <div id="zone-detail-type" class="zone-detail-type"></div>
+          </div>
+          <button id="zone-detail-close" class="icon-btn" title="Close">&times;</button>
+        </div>
+        <div id="zone-detail-chips" class="zone-detail-chips"></div>
+        <div class="zone-detail-body">
+          <div id="zone-portals-section" class="zone-section" hidden>
+            <div class="floating-title">Portals</div>
+            <div id="zone-portals" class="rows"></div>
+          </div>
+          <div id="zone-chests-section" class="zone-section" hidden>
+            <div class="floating-title">Chests</div>
+            <div id="zone-chests" class="rows"></div>
+          </div>
+          <div id="zone-resources-section" class="zone-section" hidden>
+            <div class="floating-title">Resources</div>
+            <div id="zone-resources" class="rows"></div>
+          </div>
+        </div>
+        <div class="zone-detail-footer">
+          <button id="zone-add-from-here">Add connection from here</button>
+        </div>
+      </aside>
     </div>
 
     <aside id="sidebar">
       <section class="panel" id="party-panel">
-        <h2>Party</h2>
+        <div class="party-header">
+          <div class="floating-title">Party</div>
+          <span id="party-count" class="mono dim"></span>
+          <div class="grow"></div>
+          <button id="party-toggle" class="link-btn">expand</button>
+        </div>
+
         <div id="self-select-row">
           <span class="dim">This is me:</span>
           <select id="self-select"></select>
         </div>
+
         <div id="party-rows"></div>
       </section>
-
-      <section class="panel">
-        <input id="zone-search" list="zone-list" placeholder="Search zone…">
-        <datalist id="zone-list"></datalist>
-      </section>
-
-      <div id="zone-detail" class="panel" hidden></div>
 
       <section class="panel view-controls">
         <div class="follow-picker">
           <span class="dim">Follow</span>
           <select id="follow-select"><option value="">— none —</option></select>
         </div>
-        <button id="reset-view">Reset view</button>
-        <label><input type="checkbox" id="show-all" checked> Show all maps (including unconnected)</label>
-        <button id="add-connection">Add Connection…</button>
-      </section>
-
-      <section class="panel" id="chest-panel" hidden>
-        <h2></h2>
-        <div class="rows"></div>
-      </section>
-
-      <section class="panel" id="resource-panel" hidden>
-        <h2></h2>
-        <div class="rows"></div>
-      </section>
-
-      <section class="panel" id="connections-panel" hidden>
-        <h2></h2>
-        <div class="rows"></div>
+        <label class="switch-row"><input type="checkbox" id="show-all" checked><span class="switch"></span> Show unconnected maps</label>
+        <label class="switch-row"><input type="checkbox" id="auto-center"><span class="switch"></span> Auto-center on my zone</label>
+        <button id="add-connection">+ Add connection</button>
       </section>
     </aside>
   </main>
 </div>
 
+<datalist id="zone-list"></datalist>
+
+<dialog id="rooms-dialog">
+  <div class="dialog-header">
+    <img class="dialog-logo" src="/logo.png" alt="">
+    <div class="grow">
+      <div class="dialog-title">Join a room</div>
+      <div class="dialog-sub">Only people who know the password can see this room. The first person in sets it.</div>
+    </div>
+    <button id="rooms-close" class="icon-btn" title="Close">&times;</button>
+  </div>
+  <div class="dialog-body">
+    <div class="join-row">
+      <input id="room-new" placeholder="Room code…" autocomplete="off">
+      <input id="room-password" type="password" placeholder="Room password…" autocomplete="off">
+      <button id="room-join">Join</button>
+    </div>
+    <p id="room-error" class="error"></p>
+    <div class="floating-title">Recent rooms</div>
+    <div id="room-list" class="rows"></div>
+  </div>
+</dialog>
+
 <dialog id="add-connection-dialog">
   <form method="dialog">
-    <h2 style="margin-top:0">Add Connection</h2>
-    <label>From
-      <input id="add-from" list="zone-list" autocomplete="off">
-    </label>
-    <label>To
-      <input id="add-to" list="zone-list" autocomplete="off">
-    </label>
-    <label>Closes in
-      <span style="display:flex; gap:6px; margin-top:4px">
-        <input id="add-hours" type="number" min="0" max="24" value="1" style="width:4.5em">h
-        <input id="add-minutes" type="number" min="0" max="59" value="0" style="width:4.5em">m
-      </span>
-    </label>
-    <p id="add-error" class="error"></p>
+    <div class="dialog-header">
+      <div class="dialog-title grow">Add connection</div>
+    </div>
+    <div class="dialog-body">
+      <div class="from-to-row">
+        <label class="grow">From
+          <input id="add-from" list="zone-list" autocomplete="off">
+        </label>
+        <div class="arrow">&rarr;</div>
+        <label class="grow">To
+          <input id="add-to" list="zone-list" autocomplete="off">
+        </label>
+      </div>
+      <label>Closes in</label>
+      <div class="presets" id="add-presets"></div>
+      <div class="duration-row">
+        <input id="add-hours" type="number" min="0" max="24" value="1">h
+        <input id="add-minutes" type="number" min="0" max="59" value="0">m
+        <span class="grow"></span>
+        <span class="dim">closes &asymp; <span id="add-closes-at" class="mono accent-text"></span></span>
+      </div>
+      <p id="add-error" class="error"></p>
+      <div class="broadcast-note">Broadcast to room <span id="add-room-name" class="accent-text"></span></div>
+    </div>
     <menu>
       <button value="cancel">Cancel</button>
-      <button id="add-confirm" value="default">Add</button>
+      <button id="add-confirm" value="default" class="primary">Add connection</button>
     </menu>
   </form>
 </dialog>
