@@ -250,15 +250,6 @@ el('countdown-cancel').addEventListener('click', () => {
 // needs to touch roiFrac itself.
 let roiFrac = null;
 
-// The map-title widget (tier + color icon + zone name + trailing clock) is a
-// fixed-shape HUD graphic — it only scales with UI settings, it never
-// reflows — so once its width:height ratio is known, the calibration box can
-// be locked to it instead of letting a free-hand drag distort the shape.
-// Seeded from whatever box is already saved (even the untouched default is
-// a reasonable starting shape); DEFAULT_RATIO only applies if that's somehow
-// unavailable.
-const DEFAULT_RATIO = 6.8;
-let refRatio = DEFAULT_RATIO;
 let nameStartFraction = 0.10;
 let nameWidthFraction = 0.78;
 
@@ -351,8 +342,6 @@ async function captureFrame() {
     const rect = lastStatus?.mapTitleRect ?? [0.35, 0.02, 0.30, 0.06];
     nameStartFraction = lastStatus?.mapTitleNameStartFraction ?? nameStartFraction;
     nameWidthFraction = lastStatus?.mapTitleNameWidthFraction ?? nameWidthFraction;
-    refRatio = rect[3] > 0 ? (rect[2] * img.naturalWidth) / (rect[3] * img.naturalHeight) : DEFAULT_RATIO;
-    if (!isFinite(refRatio) || refRatio <= 0) refRatio = DEFAULT_RATIO;
     el('roi-split').style.left = `${nameWidthFraction * 100}%`;
     el('roi-split-left').style.width = `${nameStartFraction * 100}%`;
 
@@ -422,15 +411,15 @@ window.addEventListener('mousemove', (e) => {
     const y = Math.min(Math.max(dragStart.roiFrac.y + dyFrac, 0), 1 - dragStart.roiFrac.h);
     roiFrac = { ...roiFrac, x, y };
   } else {
-    // Resize keeps the top-left corner anchored and derives height from
-    // refRatio — the box's shape stays locked to the real widget's
-    // proportions, only its scale changes. Capped by whichever of the
-    // image's remaining width/height would be hit first.
+    // Resize keeps the top-left corner anchored; width and height each
+    // follow their own drag axis independently (no locked shape) — dragging
+    // right/left only changes width, up/down only changes height, and a
+    // diagonal drag changes both at once. Each is capped by the image's own
+    // remaining width/height.
     const minW = 20 / dragStart.imgRect.width; // never smaller than ~20 displayed px
-    const maxWFromRight = 1 - dragStart.roiFrac.x;
-    const maxWFromBottom = ((1 - dragStart.roiFrac.y) * refRatio * img.naturalHeight) / img.naturalWidth;
-    const w = Math.min(Math.max(minW, dragStart.roiFrac.w + dxFrac), maxWFromRight, maxWFromBottom);
-    const h = (w * img.naturalWidth) / (refRatio * img.naturalHeight);
+    const minH = 20 / dragStart.imgRect.height;
+    const w = Math.min(Math.max(minW, dragStart.roiFrac.w + dxFrac), 1 - dragStart.roiFrac.x);
+    const h = Math.min(Math.max(minH, dragStart.roiFrac.h + dyFrac), 1 - dragStart.roiFrac.y);
     roiFrac = { ...roiFrac, w, h };
   }
   renderBox();

@@ -239,6 +239,14 @@ input::placeholder { color: var(--text-faint); }
 .zoom-controls .btn {
   height: 26px; width: 26px; padding: 0; border-radius: 6px; font-size: 15px; line-height: 1;
 }
+.crop-example {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-panel);
+}
+.crop-example img {
+  height: 64px; width: auto; border-radius: 6px; border: 1px solid var(--border); display: block; flex-shrink: 0;
+}
+.crop-example p { margin: 0; }
 /* Fixed-size scroll viewport (not "grow to fit content") so zooming past
    100% has somewhere to overflow into — panning is the native scrollbar,
    the box stays visually pinned to its image region via JS re-positioning
@@ -249,9 +257,15 @@ input::placeholder { color: var(--text-faint); }
   height: 300px;
 }
 .roi-wrap img { display: block; max-width: none; }
+/* The 9999px spread is a standard crop-tool trick: box-shadow follows the
+   box's own border-radius and position, so it paints a dark veil over
+   everything else in .roi-wrap while leaving the box itself as a cutout —
+   clipped to the wrap's current scroll viewport by its own `overflow: auto`,
+   so it stays correct across zoom/pan without any extra JS. */
 #roi-box {
   position: absolute; border: 1.5px solid var(--gold-bright); border-radius: 4px;
   background: rgba(230, 201, 139, .1); pointer-events: auto; cursor: move; display: none;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .65);
 }
 /* Marks the widget's trailing-clock slot: spans from the name/time split to
    the box's right edge, positioned as a % of #roi-box (its own left is set
@@ -269,13 +283,12 @@ input::placeholder { color: var(--text-faint); }
   border-right: 1.5px dashed rgba(255, 255, 255, .7);
   background: repeating-linear-gradient(135deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .35) 4px, transparent 4px, transparent 8px);
 }
-/* Resize grip: drag to scale the box (ratio-locked — see refRatio in
-   app.js), anchored on the box's top-left corner. Sits at the right-middle
-   edge, half in/half out so it's easy to grab without covering the clock
-   marker underneath. */
+/* Resize grip: drag to independently scale the box's width and height,
+   anchored on the box's top-left corner. Sits at the bottom-right corner,
+   half in/half out so it's easy to grab. */
 #roi-handle {
-  position: absolute; top: 50%; right: -6px; width: 12px; height: 12px;
-  margin-top: -6px; border-radius: 50%; cursor: ew-resize;
+  position: absolute; bottom: -6px; right: -6px; width: 12px; height: 12px;
+  border-radius: 50%; cursor: nwse-resize;
   background: var(--gold-bright); border: 1.5px solid var(--bg-inset);
 }
 .test-read {
