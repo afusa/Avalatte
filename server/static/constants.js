@@ -1,6 +1,8 @@
 // Colors/labels ported from avalatte/ui/app.py and avalatte/zones.py, so the
 // web page matches the (now-retired) desktop app's visual language exactly.
 
+import { t } from './i18n.js';
+
 export const BG = '#0f0d0b';
 export const NODE_BORDER = '#4a3d29';
 export const CENTER_BORDER = '#e6c98b';
@@ -32,14 +34,17 @@ export const PLAYER_PALETTE = [
 export const YOU_HERE = '#43e0c5';
 
 export const CHEST_KINDS = ['avalonian_big', 'avalonian', 'group_big', 'group', 'solo_big', 'solo'];
-export const CHEST_LABELS = {
-  avalonian_big: 'Big Avalonian chest',
-  avalonian: 'Avalonian chest',
-  group_big: 'Big group chest',
-  group: 'Group chest',
-  solo_big: 'Big solo chest',
-  solo: 'Solo chest',
+const CHEST_LABEL_KEYS = {
+  avalonian_big: 'chest_avalonian_big',
+  avalonian: 'chest_avalonian_reg',
+  group_big: 'chest_group_big',
+  group: 'chest_group_reg',
+  solo_big: 'chest_solo_big',
+  solo: 'chest_solo_reg',
 };
+export function chestLabel(kind) {
+  return t(CHEST_LABEL_KEYS[kind]);
+}
 export const CHEST_COLOR_KEY = {
   solo: 'green', solo_big: 'green',
   group: 'blue', group_big: 'blue',
@@ -49,19 +54,19 @@ export function chestIsBig(kind) {
   return kind.endsWith('_big');
 }
 
-const ROADS_TYPE_LABELS = {
-  TUNNEL_ROYAL: 'Royal road (blue-zone portals)',
-  TUNNEL_ROYAL_RED: 'Royal road (red-zone portals)',
-  TUNNEL_LOW: 'Roads — low',
-  TUNNEL_MEDIUM: 'Roads — medium',
-  TUNNEL_HIGH: 'Roads — high',
-  TUNNEL_BLACK_LOW: 'Roads (black-zone portals) — low',
-  TUNNEL_BLACK_MEDIUM: 'Roads (black-zone portals) — medium',
-  TUNNEL_BLACK_HIGH: 'Roads (black-zone portals) — high',
-  TUNNEL_HIDEOUT: 'Roads — hideout zone',
-  TUNNEL_HIDEOUT_DEEP: 'Deep roads — hideout zone',
-  TUNNEL_DEEP: 'Deep roads',
-  TUNNEL_DEEP_RAID: 'Deep roads — raid',
+const ROADS_TYPE_LABEL_KEYS = {
+  TUNNEL_ROYAL: 'road_tunnel_royal',
+  TUNNEL_ROYAL_RED: 'road_tunnel_royal_red',
+  TUNNEL_LOW: 'road_tunnel_low',
+  TUNNEL_MEDIUM: 'road_tunnel_medium',
+  TUNNEL_HIGH: 'road_tunnel_high',
+  TUNNEL_BLACK_LOW: 'road_tunnel_black_low',
+  TUNNEL_BLACK_MEDIUM: 'road_tunnel_black_medium',
+  TUNNEL_BLACK_HIGH: 'road_tunnel_black_high',
+  TUNNEL_HIDEOUT: 'road_tunnel_hideout',
+  TUNNEL_HIDEOUT_DEEP: 'road_tunnel_hideout_deep',
+  TUNNEL_DEEP: 'road_tunnel_deep',
+  TUNNEL_DEEP_RAID: 'road_tunnel_deep_raid',
 };
 
 export function zoneMapColor(type) {
@@ -74,8 +79,8 @@ export function zoneMapColor(type) {
 }
 
 export function typeLabel(type) {
-  const known = ROADS_TYPE_LABELS[(type || '').toUpperCase()];
-  if (known) return known;
+  const key = ROADS_TYPE_LABEL_KEYS[(type || '').toUpperCase()];
+  if (key) return t(key);
   return (type || '')
     .replace(/_/g, ' ')
     .replace(/\S+/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
@@ -102,10 +107,10 @@ export function fmtTd(ms) {
 
 export function fmtAge(ms) {
   const total = Math.floor(ms / 1000);
-  if (total < 60) return 'now';
+  if (total < 60) return t('ago_now');
   const mins = Math.floor(total / 60);
-  if (mins < 60) return `${mins}m ago`;
-  return `${Math.floor(mins / 60)}h ago`;
+  if (mins < 60) return t('ago_mins', { n: mins });
+  return t('ago_hours', { n: Math.floor(mins / 60) });
 }
 
 export function edgeColor(ms) {

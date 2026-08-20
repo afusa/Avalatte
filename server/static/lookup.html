@@ -20,35 +20,41 @@
     </a>
     <div class="topbar-sep"></div>
     <nav class="nav-links">
-      <a class="nav-link" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg>Home</a>
-      <a class="nav-link active" href="/lookup.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>Lookup</a>
-      <a class="nav-link" href="/map"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg>Map</a>
-      <a class="nav-link" href="/tutorial.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 0 1 4.6-1.4c.6.8.6 1.9-.1 2.6L12 12v1.2"></path><path d="M12 16.5h.01"></path></svg>Tutorial</a>
+      <a class="nav-link" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg><span data-i18n="nav_home">Home</span></a>
+      <a class="nav-link active" href="/lookup.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg><span data-i18n="nav_lookup">Lookup</span></a>
+      <a class="nav-link" href="/map"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg><span data-i18n="nav_map">Map</span></a>
+      <a class="nav-link" href="/tutorial.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 0 1 4.6-1.4c.6.8.6 1.9-.1 2.6L12 12v1.2"></path><path d="M12 16.5h.01"></path></svg><span data-i18n="nav_tutorial">Tutorial</span></a>
     </nav>
+    <div class="topbar-sep"></div>
+    <div id="lang-switch">
+      <button class="lang-btn" data-lang="en">EN</button>
+      <button class="lang-btn" data-lang="fr">FR</button>
+    </div>
   </header>
 
   <main class="page-main">
     <div class="page-wrap">
       <div style="text-align:center">
-        <h1 class="section-title">Zone lookup</h1>
-        <p class="section-sub">Search any Roads of Avalon zone for its chests and resource spots.<br>No room, no password, no install.</p>
+        <h1 class="section-title" data-i18n="lookup_title">Zone lookup</h1>
+        <p class="section-sub" data-i18n-html="lookup_sub">Search any Roads of Avalon zone for its chests and resource spots.<br>No room, no password, no install.</p>
       </div>
 
       <div class="lookup-search-wrap">
         <div class="search-bar">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>
-          <input id="lookup-search" placeholder="Search a zone name…" autocomplete="off" autofocus>
+          <input id="lookup-search" placeholder="Search a zone name…" autocomplete="off" autofocus data-i18n-placeholder="lookup_search_placeholder">
         </div>
       </div>
 
-      <div id="lookup-hint">Start typing a zone name to search.</div>
-      <div id="lookup-empty" hidden>No zones match that search.</div>
+      <div id="lookup-hint" data-i18n="lookup_hint">Start typing a zone name to search.</div>
+      <div id="lookup-empty" hidden data-i18n="lookup_empty">No zones match that search.</div>
       <div id="lookup-results"></div>
       <div id="lookup-detail" hidden></div>
     </div>
   </main>
 </div>
 
+<script type="module" src="/i18n.js"></script>
 <script type="module" src="/lookup.js"></script>
 </body>
 </html>

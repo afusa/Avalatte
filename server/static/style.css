@@ -138,6 +138,30 @@ input::placeholder { color: var(--text-dimmer); }
 }
 .nav-link.active svg { opacity: 1; }
 
+#lang-switch {
+  display: flex; align-items: center; gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: #15120e;
+  border: 1px solid var(--border-soft);
+}
+.lang-btn {
+  height: 28px; padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12px; font-weight: 700; letter-spacing: .02em;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.lang-btn:hover { color: var(--text); background: #221b14; }
+.lang-btn.active {
+  color: var(--accent-strong);
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
 .pill-btn {
   display: flex; align-items: center; gap: 9px;
   height: 32px; padding: 0 12px;

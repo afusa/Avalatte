@@ -8,6 +8,7 @@ import {
   CHEST_KINDS, CHEST_COLOR_KEY, chestIsBig,
   playerColor, fmtTd, fmtAge, edgeColor, zoneMapColor,
 } from './constants.js';
+import { t } from './i18n.js';
 
 const NODE_R = 11;
 const CENTER_R = 15;
@@ -182,8 +183,8 @@ export class GraphView {
       ctx.fillStyle = TEXT_DIM;
       ctx.font = '14px Barlow, "Segoe UI", sans-serif';
       const msg = this.connections.length
-        ? 'Nothing connected to this map.\nTick "Show all maps" to see everything scouted, or pick another zone.'
-        : 'No connections mapped yet.\nOpen the map in a Roads zone in-game and hover a portal.';
+        ? t('graph_empty_filtered')
+        : t('graph_empty');
       msg.split('\n').forEach((line, i) => ctx.fillText(line, 20, 30 + i * 20));
       ctx.restore();
       return;
@@ -220,7 +221,7 @@ export class GraphView {
 
       this._hitRegions.push({
         kind: 'edge', shape: 'segment', x1: a[0], y1: a[1], x2: b[0], y2: b[1],
-        tooltip: `${conn.zone_a} ↔ ${conn.zone_b}\nRight-click to delete`, data: conn,
+        tooltip: `${conn.zone_a} ↔ ${conn.zone_b}\n${t('right_click_delete')}`, data: conn,
       });
     }
   }
@@ -304,7 +305,7 @@ export class GraphView {
     for (const kind of CHEST_KINDS) {
       const n = (info.chests && info.chests[kind]) || 0;
       for (let i = 0; i < n; i++) {
-        chests.push([CHEST_COLORS[CHEST_COLOR_KEY[kind]], chestIsBig(kind), `chest — ${zone}`]);
+        chests.push([CHEST_COLORS[CHEST_COLOR_KEY[kind]], chestIsBig(kind), t('chest_tooltip', { zone })]);
       }
     }
     if (chests.length) this._drawMarkerArc(ctx, chests, x, y, nodeR, -Math.PI / 2);
@@ -328,7 +329,7 @@ export class GraphView {
       ctx.beginPath();
       ctx.arc(x, y, ringR, 0, Math.PI * 2);
       ctx.stroke();
-      this._hitRegions.push({ kind: 'marker', shape: 'circle', x, y, r: ringR, tooltip: 'You are here' });
+      this._hitRegions.push({ kind: 'marker', shape: 'circle', x, y, r: ringR, tooltip: t('you_are_here') });
     }
 
     const here = this.party.filter((p) => p.zone === zone);

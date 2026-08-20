@@ -17,8 +17,12 @@
   <div class="topbar-title">Avalatte</div>
   <div class="grow"></div>
   <div class="tab-bar" id="dash-tabs" hidden>
-    <button class="tab-btn active" id="tab-btn-settings" data-tab="settings">Settings</button>
-    <button class="tab-btn" id="tab-btn-map" data-tab="map">Map</button>
+    <button class="tab-btn active" id="tab-btn-settings" data-tab="settings" data-i18n="tab_settings">Settings</button>
+    <button class="tab-btn" id="tab-btn-map" data-tab="map" data-i18n="tab_map">Map</button>
+  </div>
+  <div class="tab-bar" id="lang-switch">
+    <button class="tab-btn lang-btn" data-lang="en">EN</button>
+    <button class="tab-btn lang-btn" data-lang="fr">FR</button>
   </div>
 </header>
 
@@ -28,19 +32,19 @@
   <div class="card-accent accent-start"></div>
   <div class="card-body">
     <div class="eyebrow-row">
-      <span class="eyebrow">Step 1 of 2</span>
+      <span class="eyebrow" data-i18n="welcome_step">Step 1 of 2</span>
       <span class="eyebrow-rule"></span>
     </div>
-    <h2 class="card-title">What should guildmates call you?</h2>
-    <p class="card-text">This is the name that shows on the shared map when you enter a zone. Your in-game name is the safe pick.</p>
+    <h2 class="card-title" data-i18n="welcome_title">What should guildmates call you?</h2>
+    <p class="card-text" data-i18n="welcome_text">This is the name that shows on the shared map when you enter a zone. Your in-game name is the safe pick.</p>
     <div class="row">
-      <input id="welcome-name" class="input" style="flex:1" autocomplete="off" placeholder="Your name">
-      <button id="welcome-continue" class="btn btn-primary">Continue</button>
+      <input id="welcome-name" class="input" style="flex:1" autocomplete="off" placeholder="Your name" data-i18n-placeholder="welcome_name_placeholder">
+      <button id="welcome-continue" class="btn btn-primary" data-i18n="continue">Continue</button>
     </div>
     <p id="welcome-error" class="error-text"></p>
     <div class="hint-row">
       <span class="key-badge">⏎</span>
-      <span>You can change it later from the dashboard</span>
+      <span data-i18n="welcome_hint">You can change it later from the dashboard</span>
     </div>
   </div>
 </section>
@@ -49,18 +53,18 @@
   <div class="card-accent accent-mid"></div>
   <div class="card-body">
     <div class="eyebrow-row">
-      <span class="eyebrow">Step 2 of 2 · one calibration</span>
+      <span class="eyebrow" data-i18n="setup_step">Step 2 of 2 · one calibration</span>
       <span class="eyebrow-rule"></span>
     </div>
-    <h2 class="card-title">Show Avalatte where your zone name sits</h2>
-    <p class="card-text">Switch to Albion and hold still on the normal gameplay screen — no need to open the map. Avalatte grabs one frame so it can learn where the current-zone name appears. Once per resolution — never again after that.</p>
+    <h2 class="card-title" data-i18n="setup_title">Show Avalatte where your zone name sits</h2>
+    <p class="card-text" data-i18n="setup_text">Switch to Albion and hold still on the normal gameplay screen — no need to open the map. Avalatte grabs one frame so it can learn where the current-zone name appears. Once per resolution — never again after that.</p>
     <div class="steps-box">
-      <div class="step-row"><span class="step-num">1</span><span>Alt-tab into Albion Online</span></div>
-      <div class="step-row"><span class="step-num">2</span><span>Wait for the shutter — you'll land back here</span></div>
+      <div class="step-row"><span class="step-num">1</span><span data-i18n="setup_step1">Alt-tab into Albion Online</span></div>
+      <div class="step-row"><span class="step-num">2</span><span data-i18n="setup_step2">Wait for the shutter — you'll land back here</span></div>
     </div>
     <div class="row">
-      <button id="setup-start" class="btn btn-primary">Start capture</button>
-      <button id="setup-skip" class="btn btn-ghost">Skip for now</button>
+      <button id="setup-start" class="btn btn-primary" data-i18n="start_capture">Start capture</button>
+      <button id="setup-skip" class="btn btn-ghost" data-i18n="skip_for_now">Skip for now</button>
     </div>
   </div>
 </section>
@@ -72,17 +76,17 @@
       <div class="ring-spin"></div>
       <div class="countdown-num" id="countdown-num">3</div>
     </div>
-    <h2 class="card-title" style="text-align:center">Switch to the game and hold still</h2>
-    <p class="card-text" style="text-align:center;max-width:420px;margin-left:auto;margin-right:auto">Nothing is uploaded during calibration. The frame stays on this machine until you save the crop.</p>
-    <button id="countdown-cancel" class="btn btn-ghost">Cancel</button>
+    <h2 class="card-title" style="text-align:center" data-i18n="countdown_title">Switch to the game and hold still</h2>
+    <p class="card-text" style="text-align:center;max-width:420px;margin-left:auto;margin-right:auto" data-i18n="countdown_text">Nothing is uploaded during calibration. The frame stays on this machine until you save the crop.</p>
+    <button id="countdown-cancel" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
   </div>
 </section>
 
 <section class="card" id="screen-crop" hidden>
   <div class="crop-header">
     <div>
-      <h2 class="card-title" style="margin:0">Drag a box around the zone name</h2>
-      <p class="card-text" style="margin:2px 0 0">Where it reads the current zone name on the normal gameplay screen</p>
+      <h2 class="card-title" style="margin:0" data-i18n="crop_title">Drag a box around the zone name</h2>
+      <p class="card-text" style="margin:2px 0 0" data-i18n="crop_text">Where it reads the current zone name on the normal gameplay screen</p>
     </div>
     <span class="dim-badge" id="crop-dims">— × —</span>
   </div>
@@ -97,10 +101,10 @@
       <span id="test-read-text"></span>
     </div>
     <div class="row">
-      <button id="calibrate-save" class="btn btn-primary" disabled>Save crop</button>
-      <button id="calibrate-recapture" class="btn btn-ghost">Capture again</button>
+      <button id="calibrate-save" class="btn btn-primary" disabled data-i18n="save_crop">Save crop</button>
+      <button id="calibrate-recapture" class="btn btn-ghost" data-i18n="capture_again">Capture again</button>
       <span style="flex:1"></span>
-      <button id="calibrate-cancel" class="btn btn-plain">Cancel</button>
+      <button id="calibrate-cancel" class="btn btn-plain" data-i18n="cancel">Cancel</button>
     </div>
   </div>
 </section>
@@ -115,13 +119,13 @@
 
   <section class="card" id="about-card">
     <div class="card-body">
-      <p class="card-text">Captures locally on this machine and pushes sightings to your guild's server. The map itself lives on the server — this page can show it, but it's not stored here.</p>
+      <p class="card-text" data-i18n="about_text">Captures locally on this machine and pushes sightings to your guild's server. The map itself lives on the server — this page can show it, but it's not stored here.</p>
       <div class="row">
-        <button id="share-discord" class="btn-link" hidden title="Copy an invite link to paste in Discord">
+        <button id="share-discord" class="btn-link" hidden data-i18n-title="share_discord_title" title="Copy an invite link to paste in Discord">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.45.86-.61 1.25a18.3 18.3 0 0 0-5.48 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.89 1.52.07.07 0 0 0-.03.03C1.2 8.68.5 12.85.83 16.97a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .09-.03c.46-.63.87-1.3 1.23-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.28a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.24.19.37.28a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 2a.08.08 0 0 0 .09.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.4-4.76-.67-8.9-2.83-12.57a.06.06 0 0 0-.03-.03ZM8.68 14.45c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm6.67 0c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/></svg>
-          <span id="share-discord-label">Share to Discord</span>
+          <span id="share-discord-label" data-i18n="share_discord">Share to Discord</span>
         </button>
-        <a href="#" id="open-shared-map" class="btn-link" hidden target="_blank" rel="noopener">Open shared map ↗</a>
+        <a href="#" id="open-shared-map" class="btn-link" hidden target="_blank" rel="noopener" data-i18n="open_shared_map">Open shared map ↗</a>
       </div>
     </div>
   </section>
@@ -132,14 +136,14 @@
       <span class="status-dot" id="status-dot"></span>
     </div>
     <div class="status-text">
-      <div class="status-title" id="status-title">Agent running</div>
-      <div class="status-sub" id="status-sub">Capture via hotkey or the button below · nothing scans on its own</div>
+      <div class="status-title" id="status-title" data-i18n="agent_running">Agent running</div>
+      <div class="status-sub" id="status-sub" data-i18n="status_sub_running">Capture via hotkey or the button below · nothing scans on its own</div>
     </div>
     <div class="status-zone">
       <div class="status-zone-name" id="status-zone-name">—</div>
-      <div class="status-zone-sub" id="status-zone-sub">no zone read yet</div>
+      <div class="status-zone-sub" id="status-zone-sub" data-i18n="no_zone_yet">no zone read yet</div>
     </div>
-    <button id="pause-toggle" class="btn">Pause</button>
+    <button id="pause-toggle" class="btn" data-i18n="pause">Pause</button>
   </div>
 
   <div class="stat-grid" id="stat-grid"></div>
@@ -147,20 +151,20 @@
   <section class="card">
     <div class="card-body">
       <div class="section-head">
-        <span class="section-label">Room</span>
+        <span class="section-label" data-i18n="room_label">Room</span>
         <span class="section-rule"></span>
-        <span class="section-note">saved locally</span>
+        <span class="section-note" data-i18n="room_saved_locally">saved locally</span>
       </div>
       <div class="identity-grid">
         <div class="field">
-          <label>Upload to room</label>
-          <input id="room-input" class="input" autocomplete="off" placeholder="Room">
+          <label data-i18n="upload_to_room">Upload to room</label>
+          <input id="room-input" class="input" autocomplete="off" placeholder="Room" data-i18n-placeholder="room_placeholder">
         </div>
         <div class="field">
-          <label>Room password</label>
-          <input id="room-password-input" class="input" type="password" autocomplete="off" placeholder="Room password">
+          <label data-i18n="room_password">Room password</label>
+          <input id="room-password-input" class="input" type="password" autocomplete="off" placeholder="Room password" data-i18n-placeholder="room_password_placeholder">
         </div>
-        <button id="profile-save" class="btn btn-primary">Save</button>
+        <button id="profile-save" class="btn btn-primary" data-i18n="save">Save</button>
       </div>
       <div class="server-line">
         <span class="dot" id="server-dot"></span>
@@ -174,11 +178,11 @@
     <section class="card">
       <div class="card-body panel-flex">
         <div class="section-head">
-          <span class="section-label">Manual capture</span>
+          <span class="section-label" data-i18n="manual_capture">Manual capture</span>
         </div>
-        <p class="card-text">Press the hotkey in-game, or use this button — same effect either way.</p>
+        <p class="card-text" data-i18n="manual_capture_text">Press the hotkey in-game, or use this button — same effect either way.</p>
         <div class="row" style="margin-top:auto">
-          <button id="capture-now" class="btn btn-amber">Capture now</button>
+          <button id="capture-now" class="btn btn-amber" data-i18n="capture_now">Capture now</button>
           <span class="key-badge" id="hotkey-badge">F9</span>
         </div>
       </div>
@@ -186,11 +190,11 @@
     <section class="card">
       <div class="card-body panel-flex">
         <div class="section-head">
-          <span class="section-label">Zone-title crop</span>
+          <span class="section-label" data-i18n="zone_crop">Zone-title crop</span>
         </div>
-        <p class="card-text">Redo this only if readings stop after a resolution or UI-scale change.</p>
+        <p class="card-text" data-i18n="zone_crop_text">Redo this only if readings stop after a resolution or UI-scale change.</p>
         <div class="row" style="margin-top:auto">
-          <button id="calibrate-start" class="btn">Recalibrate…</button>
+          <button id="calibrate-start" class="btn" data-i18n="recalibrate">Recalibrate…</button>
           <span class="dim-note" id="crop-summary"></span>
         </div>
       </div>
@@ -200,9 +204,9 @@
   <section class="card" id="uploads-panel" hidden>
     <div class="card-body">
       <div class="section-head">
-        <span class="section-label">Recent captures</span>
+        <span class="section-label" data-i18n="recent_captures">Recent captures</span>
         <span class="section-rule"></span>
-        <span class="section-note">last 5</span>
+        <span class="section-note" data-i18n="last_5">last 5</span>
       </div>
       <div id="uploads-list"></div>
     </div>
@@ -211,7 +215,7 @@
   <section class="card" id="errors-panel" hidden>
     <div class="card-body">
       <div class="section-head">
-        <span class="section-label">Notes</span>
+        <span class="section-label" data-i18n="notes">Notes</span>
       </div>
       <ul class="error-list" id="error-list"></ul>
     </div>
@@ -223,17 +227,18 @@
 
 </div>
 <dialog id="edit-name-dialog" class="popup-dialog">
-  <div class="popup-title">Display name</div>
-  <p class="card-text">Shown on the shared map when you enter a zone.</p>
-  <input id="edit-name-input" class="input" autocomplete="off" placeholder="Player name" maxlength="40">
+  <div class="popup-title" data-i18n="display_name_title">Display name</div>
+  <p class="card-text" data-i18n="display_name_text">Shown on the shared map when you enter a zone.</p>
+  <input id="edit-name-input" class="input" autocomplete="off" placeholder="Player name" maxlength="40" data-i18n-placeholder="player_name_placeholder">
   <p id="edit-name-error" class="error-text"></p>
   <div class="row popup-actions">
     <span class="grow"></span>
-    <button type="button" id="edit-name-cancel" class="btn btn-plain">Cancel</button>
-    <button type="button" id="edit-name-save" class="btn btn-primary">Save</button>
+    <button type="button" id="edit-name-cancel" class="btn btn-plain" data-i18n="cancel">Cancel</button>
+    <button type="button" id="edit-name-save" class="btn btn-primary" data-i18n="save">Save</button>
   </div>
 </dialog>
 
+<script src="/i18n.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

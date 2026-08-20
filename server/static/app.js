@@ -1,9 +1,10 @@
 import { GraphView } from './graph.js';
 import {
-  CHEST_KINDS, CHEST_LABELS, CHEST_COLORS, CHEST_COLOR_KEY, chestIsBig,
+  CHEST_KINDS, chestLabel, CHEST_COLORS, CHEST_COLOR_KEY, chestIsBig,
   RESOURCE_COLORS, MAP_ZONE_COLORS, PRESENCE_STALE_MS, playerColor, fmtTd, fmtAge,
   typeLabel, zoneMapColor, edgeColor,
 } from './constants.js';
+import { t, plural } from './i18n.js';
 
 const LS_ROOM = 'avalatte:room';
 const LS_ROOM_PW = 'avalatte:roomPasswords';
@@ -79,7 +80,7 @@ function renderRoomList() {
     nameEl.textContent = name;
     const meta = document.createElement('span');
     meta.className = 'meta';
-    meta.textContent = name === state.room ? 'current' : '';
+    meta.textContent = name === state.room ? t('room_current') : '';
     row.append(nameEl, meta);
     row.onclick = async () => {
       if (await joinRoom(name, state.roomPasswords[name])) el('rooms-dialog').close();
@@ -100,19 +101,19 @@ async function joinRoom(room, password) {
       headers: { 'X-Avalatte-Room-Password': password },
     });
   } catch {
-    el('room-error').textContent = 'Could not reach the server.';
+    el('room-error').textContent = t('could_not_reach_server');
     return false;
   }
   if (resp.status === 403) {
-    el('room-error').textContent = 'Wrong password for that room.';
+    el('room-error').textContent = t('wrong_password');
     return false;
   }
   if (resp.status === 422) {
-    el('room-error').textContent = 'This room needs a password.';
+    el('room-error').textContent = t('room_needs_password');
     return false;
   }
   if (!resp.ok) {
-    el('room-error').textContent = `Could not join that room (${resp.status}).`;
+    el('room-error').textContent = t('could_not_join_room', { status: resp.status });
     return false;
   }
   rememberRoomPassword(room, password);
@@ -139,7 +140,7 @@ function setRoom(room) {
   url.searchParams.delete('password'); // don't leave a room password sitting in the address bar/history
   history.replaceState(null, '', url);
   el('room-pill-name').textContent = room;
-  el('conn-status-text').textContent = 'Reconnecting…';
+  el('conn-status-text').textContent = t('reconnecting');
   renderRoomList();
   connectWebSocket();
   refreshAll();
@@ -238,7 +239,7 @@ function setConnStatus(connected) {
   const box = el('conn-status');
   box.classList.toggle('live', connected);
   box.classList.toggle('dim', !connected);
-  el('conn-status-text').textContent = connected ? 'Live' : 'Reconnecting…';
+  el('conn-status-text').textContent = connected ? t('live') : t('reconnecting');
 }
 
 // --- data refresh ---
@@ -266,7 +267,7 @@ async function doRefresh() {
       state.room = '';
       updateRoomGate();
       el('room-pill-name').textContent = '—';
-      el('room-error').textContent = 'This room\'s password changed — rejoin.';
+      el('room-error').textContent = t('room_password_changed');
       el('room-new').value = '';
       el('room-password').value = '';
       renderRoomList();
@@ -360,8 +361,8 @@ function render() {
 }
 
 function renderTopbarCounts() {
-  el('zone-portal-count').textContent = `${state.zones.size} zones · ${state.graph.connections.length} portals tracked`;
-  el('room-pill-count').textContent = `${state.graph.presence.length} linked`;
+  el('zone-portal-count').textContent = t('n_zones_portals', { zones: state.zones.size, portals: state.graph.connections.length });
+  el('room-pill-count').textContent = t('n_linked', { n: state.graph.presence.length });
 }
 
 function renderParty(shown) {
@@ -396,13 +397,13 @@ function renderParty(shown) {
     nameEl.textContent = entry.name;
     const zoneEl = document.createElement('div');
     zoneEl.className = 'p-zone';
-    zoneEl.textContent = entry.zone || '(unknown)';
+    zoneEl.textContent = entry.zone || t('unknown_zone');
     nameZone.append(nameEl, zoneEl);
 
     const age = document.createElement('span');
     age.className = 'dim';
     if (entry.isSelf) {
-      age.textContent = entry.offline ? 'offline' : 'now';
+      age.textContent = entry.offline ? t('offline') : t('now');
     } else {
       age.textContent = fmtAge(entry.age);
       if (entry.age > PRESENCE_STALE_MS) age.classList.add('stale');
@@ -418,7 +419,7 @@ function renderParty(shown) {
       hopVal.textContent = d === undefined ? '—' : String(d);
       const hopLabel = document.createElement('div');
       hopLabel.className = 'p-hops-label';
-      hopLabel.textContent = 'from me';
+      hopLabel.textContent = t('from_me');
       hopBox.append(hopVal, hopLabel);
       row.append(hopBox);
     }
@@ -427,7 +428,7 @@ function renderParty(shown) {
 
     if (!entry.isSelf) {
       const goto = document.createElement('button');
-      goto.textContent = 'Go to';
+      goto.textContent = t('go_to');
       goto.disabled = !entry.zone;
       goto.onclick = () => selectZone(entry.zone);
       row.append(goto);
@@ -444,14 +445,14 @@ function renderParty(shown) {
   for (const n of names) {
     const opt = document.createElement('option');
     opt.value = n;
-    opt.textContent = n || '(none)';
+    opt.textContent = n || t('no_self');
     selfSelect.appendChild(opt);
   }
   selfSelect.value = names.includes(prevValue) ? prevValue : state.selfName;
 
-  el('party-count').textContent = `${entries.filter((e) => e.zone).length} / ${entries.length} online`;
+  el('party-count').textContent = t('n_online', { online: entries.filter((e) => e.zone).length, total: entries.length });
   el('rail-avatar').textContent = initials(state.selfName);
-  el('rail-avatar').title = state.selfName || 'No self set';
+  el('rail-avatar').title = state.selfName || t('no_self_set');
 }
 
 el('self-select').addEventListener('change', (e) => {
@@ -464,19 +465,23 @@ el('self-select').addEventListener('change', (e) => {
 el('party-toggle').addEventListener('click', () => {
   state.partyWide = !state.partyWide;
   el('sidebar').classList.toggle('wide', state.partyWide);
-  el('party-toggle').textContent = state.partyWide ? 'compact' : 'expand';
+  el('party-toggle').textContent = state.partyWide ? t('compact') : t('expand');
   render();
 });
 
 function renderFollowOptions() {
   const select = el('follow-select');
   const prev = select.value;
-  select.innerHTML = '<option value="">— none —</option>';
+  select.innerHTML = '';
+  const noneOpt = document.createElement('option');
+  noneOpt.value = '';
+  noneOpt.textContent = t('follow_none');
+  select.appendChild(noneOpt);
   const names = new Set(state.graph.presence.map((p) => p.player_name).filter(Boolean));
   for (const n of names) {
     const opt = document.createElement('option');
     opt.value = n;
-    opt.textContent = n === state.selfName ? `${n} (you)` : n;
+    opt.textContent = n === state.selfName ? t('you_suffix', { n }) : n;
     select.appendChild(opt);
   }
   select.value = names.has(prev) ? prev : state.followName;
@@ -557,9 +562,9 @@ function renderZoneDetail(zone) {
 
   const chips = el('zone-detail-chips');
   chips.innerHTML = '';
-  chips.appendChild(makeChip(`${conns.length} exit${conns.length === 1 ? '' : 's'}`));
-  if (chestTotal) chips.appendChild(makeChip(`${chestTotal} chest${chestTotal === 1 ? '' : 's'}`));
-  if (crewHere) chips.appendChild(makeChip(`${crewHere} crew here`, true));
+  chips.appendChild(makeChip(plural(conns.length, 'n_exit', 'n_exits')));
+  if (chestTotal) chips.appendChild(makeChip(plural(chestTotal, 'n_chest', 'n_chests')));
+  if (crewHere) chips.appendChild(makeChip(t('n_crew_here', { n: crewHere }), true));
 
   renderPortals(zone, conns);
   renderZoneChests(info);
@@ -604,7 +609,7 @@ function renderPortals(zone, conns) {
     toEl.textContent = otherInfo && otherInfo.tier ? `${other} · T${otherInfo.tier}` : other;
     const kindEl = document.createElement('div');
     kindEl.className = 'kind';
-    kindEl.textContent = conn.reported_by ? `reported by ${conn.reported_by}` : 'manually added';
+    kindEl.textContent = conn.reported_by ? t('reported_by', { name: conn.reported_by }) : t('manually_added');
     mid.append(toEl, kindEl);
 
     const right = document.createElement('div');
@@ -615,13 +620,13 @@ function renderPortals(zone, conns) {
     const closesEl = document.createElement('div');
     closesEl.className = 'closes';
     const d = new Date(conn.expires_at);
-    closesEl.textContent = `closes ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    closesEl.textContent = t('closes_at', { time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` });
     right.append(leftEl, closesEl);
 
     const del = document.createElement('button');
     del.className = 'del';
     del.textContent = '×';
-    del.title = 'Delete this connection';
+    del.title = t('delete_connection_title');
     del.onclick = () => deleteConnection(conn);
 
     row.append(dot, mid, right, del);
@@ -646,7 +651,7 @@ function renderZoneChests(info) {
     swatch.textContent = chestIsBig(kind) ? '◼' : '●';
     const label = document.createElement('span');
     label.className = 'grow';
-    label.textContent = CHEST_LABELS[kind];
+    label.textContent = chestLabel(kind);
     const count = document.createElement('span');
     count.textContent = `×${chests[kind]}`;
     row.append(swatch, label, count);
@@ -683,7 +688,7 @@ el('zone-detail-close').addEventListener('click', clearShown);
 // --- connection mutation ---
 
 async function deleteConnection(conn) {
-  if (!confirm(`Delete the connection between ${conn.zone_a} and ${conn.zone_b}?`)) return;
+  if (!confirm(t('delete_connection_confirm', { a: conn.zone_a, b: conn.zone_b }))) return;
   await api(
     `/rooms/${encodeURIComponent(state.room)}/connections?zone_a=${encodeURIComponent(conn.zone_a)}&zone_b=${encodeURIComponent(conn.zone_b)}`,
     { method: 'DELETE' },
@@ -752,18 +757,18 @@ el('add-confirm').addEventListener('click', async (e) => {
   const a = state.zones.get(el('add-from').value.trim().toLowerCase());
   const b = state.zones.get(el('add-to').value.trim().toLowerCase());
   if (!a || !b) {
-    el('add-error').textContent = 'Pick a valid zone for both From and To.';
+    el('add-error').textContent = t('pick_valid_zones');
     return;
   }
   if (a.name === b.name) {
-    el('add-error').textContent = 'From and To must be different zones.';
+    el('add-error').textContent = t('from_to_different');
     return;
   }
   const hours = Number(el('add-hours').value) || 0;
   const minutes = Number(el('add-minutes').value) || 0;
   const ms = (hours * 60 + minutes) * 60000;
   if (ms <= 0) {
-    el('add-error').textContent = 'Duration must be greater than zero.';
+    el('add-error').textContent = t('duration_positive');
     return;
   }
   await api(`/rooms/${encodeURIComponent(state.room)}/connections`, {
@@ -891,11 +896,11 @@ el('rail-search').addEventListener('click', () => el('zone-search').focus());
 
 function renderLegend() {
   const zoneRows = [
-    ['blue', 'Blue zone'],
-    ['yellow', 'Yellow zone'],
-    ['red', 'Red zone'],
-    ['black', 'Black zone'],
-    ['road', 'Roads of Avalon'],
+    ['blue', t('zone_blue')],
+    ['yellow', t('zone_yellow')],
+    ['red', t('zone_red')],
+    ['black', t('zone_black')],
+    ['road', t('zone_road')],
   ];
   const zonesBox = el('legend-zones');
   zonesBox.innerHTML = '';
@@ -912,9 +917,9 @@ function renderLegend() {
   }
 
   const edgeRows = [
-    [edgeColor(61 * 60000), '60m+ left'],
-    [edgeColor(30 * 60000), '20–60m left'],
-    [edgeColor(10 * 60000), 'closing soon'],
+    [edgeColor(61 * 60000), t('edge_60')],
+    [edgeColor(30 * 60000), t('edge_20_60')],
+    [edgeColor(10 * 60000), t('edge_soon')],
   ];
   const edgesBox = el('legend-edges');
   edgesBox.innerHTML = '';
@@ -948,19 +953,20 @@ function renderLegend() {
 
   const chestColorsBox = el('legend-chest-colors');
   chestColorsBox.innerHTML = '';
-  for (const [kind, label] of [['solo', 'Solo'], ['group', 'Group'], ['avalonian', 'Avalonian']]) {
+  for (const [kind, label] of [['solo', t('chest_solo')], ['group', t('chest_group')], ['avalonian', t('chest_avalonian')]]) {
     legendRow(chestColorsBox, '●', CHEST_COLORS[CHEST_COLOR_KEY[kind]], label);
   }
 
   const chestShapesBox = el('legend-chest-shapes');
   chestShapesBox.innerHTML = '';
-  legendRow(chestShapesBox, '●', 'var(--text-dim)', 'Chest');
-  legendRow(chestShapesBox, '◼', 'var(--text-dim)', 'Cathedral');
+  legendRow(chestShapesBox, '●', 'var(--text-dim)', t('chest_shape_chest'));
+  legendRow(chestShapesBox, '◼', 'var(--text-dim)', t('chest_shape_cathedral'));
 
+  const RESOURCE_LABEL_KEYS = { fiber: 'resource_fiber', hide: 'resource_hide', wood: 'resource_wood', ore: 'resource_ore', rock: 'resource_rock' };
   const resourcesBox = el('legend-resources');
   resourcesBox.innerHTML = '';
   for (const [name, color] of Object.entries(RESOURCE_COLORS)) {
-    legendRow(resourcesBox, '●', color, name[0].toUpperCase() + name.slice(1));
+    legendRow(resourcesBox, '●', color, t(RESOURCE_LABEL_KEYS[name]) || (name[0].toUpperCase() + name.slice(1)));
   }
 }
 
@@ -985,5 +991,12 @@ async function startApp() {
   setInterval(render, 1000); // ticks countdowns/ages without a refetch
   setInterval(refreshAll, 20000); // fallback in case a websocket event was missed
 }
+
+document.addEventListener('i18nchange', () => {
+  if (!graphView) return;
+  renderLegend();
+  render();
+  if (state.room) setConnStatus(state.ws && state.ws.readyState === WebSocket.OPEN);
+});
 
 startApp();

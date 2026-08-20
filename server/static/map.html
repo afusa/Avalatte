@@ -20,14 +20,19 @@
     </a>
     <div class="topbar-sep"></div>
     <nav class="nav-links">
-      <a class="nav-link" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg>Home</a>
-      <a class="nav-link" href="/lookup.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>Lookup</a>
-      <a class="nav-link active" href="/map"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg>Map</a>
-      <a class="nav-link" href="/tutorial.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 0 1 4.6-1.4c.6.8.6 1.9-.1 2.6L12 12v1.2"></path><path d="M12 16.5h.01"></path></svg>Tutorial</a>
+      <a class="nav-link" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg><span data-i18n="nav_home">Home</span></a>
+      <a class="nav-link" href="/lookup.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg><span data-i18n="nav_lookup">Lookup</span></a>
+      <a class="nav-link active" href="/map"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg><span data-i18n="nav_map">Map</span></a>
+      <a class="nav-link" href="/tutorial.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 0 1 4.6-1.4c.6.8.6 1.9-.1 2.6L12 12v1.2"></path><path d="M12 16.5h.01"></path></svg><span data-i18n="nav_tutorial">Tutorial</span></a>
     </nav>
     <div class="topbar-sep"></div>
+    <div id="lang-switch">
+      <button class="lang-btn" data-lang="en">EN</button>
+      <button class="lang-btn" data-lang="fr">FR</button>
+    </div>
+    <div class="topbar-sep"></div>
 
-    <button id="room-pill" class="pill-btn" title="Switch room">
+    <button id="room-pill" class="pill-btn" title="Switch room" data-i18n-title="switch_room">
       <span class="dot online"></span>
       <span id="room-pill-name">—</span>
       <span id="room-pill-count" class="mono dim"></span>
@@ -45,20 +50,20 @@
 
   <main>
     <nav id="tool-rail">
-      <button id="rail-search" class="rail-btn" title="Search zone">
+      <button id="rail-search" class="rail-btn" title="Search zone" data-i18n-title="search_zone">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>
       </button>
-      <button id="rail-add" class="rail-btn accent" title="Add connection">
+      <button id="rail-add" class="rail-btn accent" title="Add connection" data-i18n-title="add_connection">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"></path></svg>
       </button>
-      <button id="rail-fit" class="rail-btn" title="Fit view">
+      <button id="rail-fit" class="rail-btn" title="Fit view" data-i18n-title="fit_view">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
       </button>
-      <button id="rail-timers" class="rail-btn toggle" title="Show/hide timer labels">
+      <button id="rail-timers" class="rail-btn toggle" title="Show/hide timer labels" data-i18n-title="toggle_timer_labels">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg>
       </button>
       <div class="rail-sep"></div>
-      <button id="rail-layers" class="rail-btn toggle" title="Show all maps, including unconnected">
+      <button id="rail-layers" class="rail-btn toggle" title="Show all maps, including unconnected" data-i18n-title="show_all_maps_title">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg>
       </button>
       <div class="grow"></div>
@@ -72,31 +77,31 @@
       <div id="search-overlay">
         <div class="search-bar">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>
-          <input id="zone-search" placeholder="Jump to zone…" autocomplete="off">
+          <input id="zone-search" placeholder="Jump to zone…" autocomplete="off" data-i18n-placeholder="jump_to_zone">
         </div>
         <div id="search-results" hidden></div>
       </div>
 
       <div id="legend" class="floating-panel">
-        <div class="floating-title">Legend</div>
+        <div class="floating-title" data-i18n="legend">Legend</div>
         <div id="legend-zones"></div>
         <div class="legend-sep"></div>
         <div id="legend-edges"></div>
         <div class="legend-sep"></div>
-        <div class="legend-subtitle">Chests</div>
-        <div class="legend-subgroup">Colour</div>
+        <div class="legend-subtitle" data-i18n="chests">Chests</div>
+        <div class="legend-subgroup" data-i18n="colour">Colour</div>
         <div id="legend-chest-colors"></div>
-        <div class="legend-subgroup">Shape</div>
+        <div class="legend-subgroup" data-i18n="shape">Shape</div>
         <div id="legend-chest-shapes"></div>
         <div class="legend-sep"></div>
-        <div class="legend-subtitle">Resource spots</div>
+        <div class="legend-subtitle" data-i18n="resource_spots">Resource spots</div>
         <div id="legend-resources"></div>
       </div>
 
       <div id="zoom-controls">
-        <button id="zoom-out" title="Zoom out">&minus;</button>
-        <button id="zoom-in" title="Zoom in">+</button>
-        <button id="reset-view">Reset view</button>
+        <button id="zoom-out" title="Zoom out" data-i18n-title="zoom_out">&minus;</button>
+        <button id="zoom-in" title="Zoom in" data-i18n-title="zoom_in">+</button>
+        <button id="reset-view" data-i18n="reset_view">Reset view</button>
       </div>
 
       <aside id="zone-detail" hidden>
@@ -106,25 +111,25 @@
             <div id="zone-detail-name" class="zone-detail-name"></div>
             <div id="zone-detail-type" class="zone-detail-type"></div>
           </div>
-          <button id="zone-detail-close" class="icon-btn" title="Close">&times;</button>
+          <button id="zone-detail-close" class="icon-btn" title="Close" data-i18n-title="close">&times;</button>
         </div>
         <div id="zone-detail-chips" class="zone-detail-chips"></div>
         <div class="zone-detail-body">
           <div id="zone-portals-section" class="zone-section" hidden>
-            <div class="floating-title">Portals</div>
+            <div class="floating-title" data-i18n="portals">Portals</div>
             <div id="zone-portals" class="rows"></div>
           </div>
           <div id="zone-chests-section" class="zone-section" hidden>
-            <div class="floating-title">Chests</div>
+            <div class="floating-title" data-i18n="chests">Chests</div>
             <div id="zone-chests" class="rows"></div>
           </div>
           <div id="zone-resources-section" class="zone-section" hidden>
-            <div class="floating-title">Resources</div>
+            <div class="floating-title" data-i18n="resources">Resources</div>
             <div id="zone-resources" class="rows"></div>
           </div>
         </div>
         <div class="zone-detail-footer">
-          <button id="zone-add-from-here">Add connection from here</button>
+          <button id="zone-add-from-here" data-i18n="add_connection_from_here">Add connection from here</button>
         </div>
       </aside>
     </div>
@@ -132,14 +137,14 @@
     <aside id="sidebar">
       <section class="panel" id="party-panel">
         <div class="party-header">
-          <div class="floating-title">Party</div>
+          <div class="floating-title" data-i18n="party">Party</div>
           <span id="party-count" class="mono dim"></span>
           <div class="grow"></div>
-          <button id="party-toggle" class="link-btn">expand</button>
+          <button id="party-toggle" class="link-btn" data-i18n="expand">expand</button>
         </div>
 
         <div id="self-select-row">
-          <span class="dim">This is me:</span>
+          <span class="dim" data-i18n="this_is_me">This is me:</span>
           <select id="self-select"></select>
         </div>
 
@@ -148,12 +153,12 @@
 
       <section class="panel view-controls">
         <div class="follow-picker">
-          <span class="dim">Follow</span>
-          <select id="follow-select"><option value="">— none —</option></select>
+          <span class="dim" data-i18n="follow">Follow</span>
+          <select id="follow-select"><option value="" data-i18n="follow_none">— none —</option></select>
         </div>
-        <label class="switch-row"><input type="checkbox" id="show-all" checked><span class="switch"></span> Show unconnected maps</label>
-        <label class="switch-row"><input type="checkbox" id="auto-center"><span class="switch"></span> Auto-center on my zone</label>
-        <button id="add-connection">+ Add connection</button>
+        <label class="switch-row"><input type="checkbox" id="show-all" checked><span class="switch"></span> <span data-i18n="show_unconnected_maps">Show unconnected maps</span></label>
+        <label class="switch-row"><input type="checkbox" id="auto-center"><span class="switch"></span> <span data-i18n="auto_center">Auto-center on my zone</span></label>
+        <button id="add-connection" data-i18n="add_connection_btn">+ Add connection</button>
       </section>
     </aside>
   </main>
@@ -165,19 +170,19 @@
   <div class="dialog-header">
     <img class="dialog-logo" src="/logo.png" alt="">
     <div class="grow">
-      <div class="dialog-title">Join a room</div>
-      <div class="dialog-sub">Only people who know the password can see this room. The first person in sets it.</div>
+      <div class="dialog-title" data-i18n="join_a_room">Join a room</div>
+      <div class="dialog-sub" data-i18n="join_a_room_sub">Only people who know the password can see this room. The first person in sets it.</div>
     </div>
-    <button id="rooms-close" class="icon-btn" title="Close">&times;</button>
+    <button id="rooms-close" class="icon-btn" title="Close" data-i18n-title="close">&times;</button>
   </div>
   <div class="dialog-body">
     <div class="join-row">
-      <input id="room-new" placeholder="Room code…" autocomplete="off">
-      <input id="room-password" type="password" placeholder="Room password…" autocomplete="off">
-      <button id="room-join">Join</button>
+      <input id="room-new" placeholder="Room code…" autocomplete="off" data-i18n-placeholder="room_code_placeholder">
+      <input id="room-password" type="password" placeholder="Room password…" autocomplete="off" data-i18n-placeholder="room_password_placeholder">
+      <button id="room-join" data-i18n="join">Join</button>
     </div>
     <p id="room-error" class="error"></p>
-    <div class="floating-title">Recent rooms</div>
+    <div class="floating-title" data-i18n="recent_rooms">Recent rooms</div>
     <div id="room-list" class="rows"></div>
   </div>
 </dialog>
@@ -185,32 +190,32 @@
 <dialog id="add-connection-dialog">
   <form method="dialog">
     <div class="dialog-header">
-      <div class="dialog-title grow">Add connection</div>
+      <div class="dialog-title grow" data-i18n="add_connection">Add connection</div>
     </div>
     <div class="dialog-body">
       <div class="from-to-row">
-        <label class="grow">From
+        <label class="grow"><span data-i18n="from">From</span>
           <input id="add-from" list="zone-list" autocomplete="off">
         </label>
         <div class="arrow">&rarr;</div>
-        <label class="grow">To
+        <label class="grow"><span data-i18n="to">To</span>
           <input id="add-to" list="zone-list" autocomplete="off">
         </label>
       </div>
-      <label>Closes in</label>
+      <label data-i18n="closes_in">Closes in</label>
       <div class="presets" id="add-presets"></div>
       <div class="duration-row">
         <input id="add-hours" type="number" min="0" max="24" value="1">h
         <input id="add-minutes" type="number" min="0" max="59" value="0">m
         <span class="grow"></span>
-        <span class="dim">closes &asymp; <span id="add-closes-at" class="mono accent-text"></span></span>
+        <span class="dim"><span data-i18n="closes_approx">closes &asymp;</span> <span id="add-closes-at" class="mono accent-text"></span></span>
       </div>
       <p id="add-error" class="error"></p>
-      <div class="broadcast-note">Broadcast to room <span id="add-room-name" class="accent-text"></span></div>
+      <div class="broadcast-note"><span data-i18n="broadcast_to_room">Broadcast to room</span> <span id="add-room-name" class="accent-text"></span></div>
     </div>
     <menu>
-      <button value="cancel">Cancel</button>
-      <button id="add-confirm" value="default" class="primary">Add connection</button>
+      <button value="cancel" data-i18n="cancel">Cancel</button>
+      <button id="add-confirm" value="default" class="primary" data-i18n="add_connection_btn">Add connection</button>
     </menu>
   </form>
 </dialog>

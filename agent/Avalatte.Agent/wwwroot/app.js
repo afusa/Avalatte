@@ -69,27 +69,27 @@ async function refreshStatus() {
 function renderDash(status) {
   const banner = el('status-banner');
   banner.classList.toggle('paused', !status.running);
-  el('status-title').textContent = status.running ? 'Agent running' : 'Agent paused';
+  el('status-title').textContent = status.running ? t('agent_running') : t('agent_paused');
   el('status-sub').textContent = status.running
-    ? 'Capture via hotkey or the button below · nothing scans on its own'
-    : 'Hotkey capture is off — press Resume to arm it again';
-  el('pause-toggle').textContent = status.running ? 'Pause' : 'Resume';
+    ? t('status_sub_running')
+    : t('status_sub_paused');
+  el('pause-toggle').textContent = status.running ? t('pause') : t('resume');
 
   el('status-zone-name').textContent = status.currentZone || '—';
   el('status-zone-sub').textContent = status.currentZone
-    ? `current zone · ${agoText(status.currentZoneSeenAt)}`
-    : 'no zone read yet';
+    ? t('current_zone', { ago: agoText(status.currentZoneSeenAt) })
+    : t('no_zone_yet');
 
   const stats = [
-    ['Frames scanned', String(status.framesScanned)],
-    ['Last reading', status.lastReading ? agoText(status.lastReadingAt) : '(none yet)'],
-    ['Server', status.serverReachable ? 'reachable' : 'unreachable'],
+    [t('stat_frames'), String(status.framesScanned)],
+    [t('stat_last_reading'), status.lastReading ? agoText(status.lastReadingAt) : t('stat_none_yet')],
+    [t('stat_server'), status.serverReachable ? t('reachable') : t('unreachable')],
   ];
   const playerTile = `<div class="stat-tile stat-tile-player">
-    <button id="edit-name-btn" class="stat-edit-btn" type="button" title="Edit display name" aria-label="Edit display name">
+    <button id="edit-name-btn" class="stat-edit-btn" type="button" title="${escapeHtml(t('edit_name_title'))}" aria-label="${escapeHtml(t('edit_name_title'))}">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
     </button>
-    <div class="stat-label">Player</div>
+    <div class="stat-label">${escapeHtml(t('stat_player'))}</div>
     <div class="stat-value">${escapeHtml(status.playerName || '—')}</div>
   </div>`;
   el('stat-grid').innerHTML = playerTile + stats
@@ -98,8 +98,11 @@ function renderDash(status) {
 
   const dot = el('server-dot');
   dot.classList.toggle('off', !status.serverReachable);
-  el('server-line-text').textContent =
-    `Server ${status.serverUrl} ${status.serverReachable ? 'reachable' : 'unreachable'} · pushing to room "${status.room}"`;
+  el('server-line-text').textContent = t('server_line', {
+    url: status.serverUrl,
+    reachable: status.serverReachable ? t('reachable') : t('unreachable'),
+    room: status.room,
+  });
 
   // Carrying the password in the link means the browser lands straight on
   // the room instead of prompting — the web page scrubs it from the address
@@ -113,8 +116,9 @@ function renderDash(status) {
   setMapLink(shareLink);
 
   const [x, y, w, h] = status.mapTitleRect;
-  el('crop-summary').textContent = `crop x${x.toFixed(2)} y${y.toFixed(2)} · ${w.toFixed(2)}×${h.toFixed(2)}`;
+  el('crop-summary').textContent = t('crop_summary', { x: x.toFixed(2), y: y.toFixed(2), w: w.toFixed(2), h: h.toFixed(2) });
 
+  const uploadStateLabel = { sent: 'upload_sent', skipped: 'upload_skipped', failed: 'upload_failed' };
   const uploadsPanel = el('uploads-panel');
   if (status.recentCaptures && status.recentCaptures.length) {
     uploadsPanel.hidden = false;
@@ -125,7 +129,7 @@ function renderDash(status) {
           <span class="upload-time">${escapeHtml(c.time)}</span>
           <span class="dot" style="background:${color}"></span>
           <span class="upload-label">${escapeHtml(c.label)}</span>
-          <span class="upload-state" style="color:${color}">${escapeHtml(c.state)}</span>
+          <span class="upload-state" style="color:${color}">${escapeHtml(t(uploadStateLabel[c.state] || c.state))}</span>
         </div>`;
       })
       .join('');
@@ -143,17 +147,28 @@ function renderDash(status) {
 }
 
 function agoText(iso) {
-  if (!iso) return 'just now';
+  if (!iso) return t('just_now');
   const secs = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  if (secs < 2) return 'just now';
-  if (secs < 60) return `${secs}s ago`;
+  if (secs < 2) return t('just_now');
+  if (secs < 60) return t('secs_ago', { n: secs });
   const mins = Math.round(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  return `${Math.round(mins / 60)}h ago`;
+  if (mins < 60) return t('mins_ago', { n: mins });
+  return t('hours_ago', { n: Math.round(mins / 60) });
 }
 
 setInterval(refreshStatus, 1000);
 refreshStatus();
+
+// --- language switcher ---
+
+el('lang-switch').addEventListener('click', (e) => {
+  const btn = e.target.closest('.lang-btn');
+  if (btn) setLang(btn.dataset.lang);
+});
+
+document.addEventListener('i18nchange', () => {
+  if (lastStatus && screen === 'dash') renderDash(lastStatus);
+});
 
 // --- welcome (name) ---
 
@@ -165,7 +180,7 @@ el('welcome-continue').addEventListener('click', async () => {
   const name = el('welcome-name').value.trim();
   const errEl = el('welcome-error');
   if (!name) {
-    errEl.textContent = 'Enter a name first.';
+    errEl.textContent = t('welcome_err_empty');
     return;
   }
   errEl.textContent = '';
@@ -177,11 +192,11 @@ el('welcome-continue').addEventListener('click', async () => {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      errEl.textContent = err.error || `Failed (${resp.status})`;
+      errEl.textContent = err.error || t('failed_status', { status: resp.status });
       return;
     }
   } catch {
-    errEl.textContent = 'Could not reach the local agent.';
+    errEl.textContent = t('agent_unreachable');
     return;
   }
   showScreen('setup');
@@ -232,19 +247,19 @@ let roi = null; // {left, top, width, height} in displayed-image CSS pixels
 
 async function captureFrame() {
   showScreen('crop');
-  el('calibrate-status').textContent = 'Capturing…';
+  el('calibrate-status').textContent = t('capturing');
   el('test-read').hidden = true;
   roi = null;
   el('roi-box').style.display = 'none';
   el('calibrate-save').disabled = true;
-  el('calibrate-cancel').textContent = 'Cancel'; // reset from a prior "Done" until this capture is saved
+  el('calibrate-cancel').textContent = t('cancel'); // reset from a prior "Done" until this capture is saved
 
   const resp = await api('/api/calibrate/frame');
   const blob = await resp.blob();
   const img = el('calibrate-img');
   img.onload = () => { el('crop-dims').textContent = `${img.naturalWidth} × ${img.naturalHeight}`; };
   img.src = URL.createObjectURL(blob);
-  el('calibrate-status').textContent = 'Drag a box around the current zone name, then Save.';
+  el('calibrate-status').textContent = t('crop_drag_hint');
 }
 
 el('calibrate-start').addEventListener('click', () => {
@@ -320,18 +335,18 @@ el('calibrate-save').addEventListener('click', async () => {
   testRead.hidden = false;
   if (result.matchedZone) {
     testRead.classList.remove('bad');
-    el('test-read-text').innerHTML = `Test read: <span style="font-family:'JetBrains Mono',monospace;color:var(--text)">${escapeHtml(result.matchedZone)}</span>`;
+    el('test-read-text').innerHTML = t('test_read', { zone: `<span style="font-family:'JetBrains Mono',monospace;color:var(--text)">${escapeHtml(result.matchedZone)}</span>` });
   } else if (result.lines && result.lines.length) {
     testRead.classList.add('bad');
-    el('test-read-text').textContent = `Read ${JSON.stringify(result.lines)} but no zone matched — try a tighter box.`;
+    el('test-read-text').textContent = t('test_read_no_match', { lines: JSON.stringify(result.lines) });
   } else {
     testRead.classList.add('bad');
-    el('test-read-text').textContent = 'No text found in that box — try a tighter box.';
+    el('test-read-text').textContent = t('test_read_no_text');
   }
 
   // The crop is already saved server-side at this point — relabel so the
   // only way off this screen doesn't still say "Cancel".
-  el('calibrate-cancel').textContent = 'Done';
+  el('calibrate-cancel').textContent = t('done');
 
   onboarding = false;
   refreshStatus();
@@ -362,15 +377,15 @@ el('profile-save').addEventListener('click', async () => {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      resultEl.textContent = err.error || `Failed (${resp.status})`;
+      resultEl.textContent = err.error || t('failed_status', { status: resp.status });
       resultEl.classList.add('error-text');
       return;
     }
     profileInputsTouched = false;
-    resultEl.textContent = `Saved — room "${room}".`;
+    resultEl.textContent = t('profile_saved', { room });
     refreshStatus();
   } catch {
-    resultEl.textContent = 'Could not reach the local agent.';
+    resultEl.textContent = t('agent_unreachable');
     resultEl.classList.add('error-text');
   }
 });
@@ -407,7 +422,7 @@ el('edit-name-save').addEventListener('click', async () => {
   const errorEl = el('edit-name-error');
   errorEl.textContent = '';
   if (!playerName) {
-    errorEl.textContent = 'Name cannot be empty.';
+    errorEl.textContent = t('edit_name_err_empty');
     return;
   }
   try {
@@ -418,13 +433,13 @@ el('edit-name-save').addEventListener('click', async () => {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      errorEl.textContent = err.error || `Failed (${resp.status})`;
+      errorEl.textContent = err.error || t('failed_status', { status: resp.status });
       return;
     }
     editNameDialog.close();
     refreshStatus();
   } catch {
-    errorEl.textContent = 'Could not reach the local agent.';
+    errorEl.textContent = t('agent_unreachable');
   }
 });
 
@@ -518,9 +533,9 @@ el('share-discord').addEventListener('click', async () => {
   const label = el('share-discord-label');
   const { link, room } = btn.dataset;
   if (!link) return;
-  const ok = await copyText(`Join the Avalatte map for room "${room}": ${link}`);
+  const ok = await copyText(t('discord_invite', { room, link }));
   const prevText = label.textContent;
-  label.textContent = ok ? 'Copied! Paste in Discord' : 'Could not copy';
+  label.textContent = ok ? t('share_discord_copied') : t('share_discord_failed');
   btn.classList.toggle('copied', ok);
   setTimeout(() => {
     label.textContent = prevText;

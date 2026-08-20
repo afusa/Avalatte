@@ -1,7 +1,8 @@
 import {
-  CHEST_KINDS, CHEST_LABELS, CHEST_COLORS, CHEST_COLOR_KEY, chestIsBig,
+  CHEST_KINDS, chestLabel, CHEST_COLORS, CHEST_COLOR_KEY, chestIsBig,
   RESOURCE_COLORS, MAP_ZONE_COLORS, typeLabel, zoneMapColor,
 } from './constants.js';
+import { t, plural } from './i18n.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -152,9 +153,9 @@ function showDetail(zoneName) {
   const resourceTotal = (info.resource_spots || []).reduce((a, s) => a + (s.count || 0), 0);
   const chips = document.createElement('div');
   chips.className = 'zone-detail-chips';
-  if (chestTotal) chips.appendChild(makeChip(`${chestTotal} chest${chestTotal === 1 ? '' : 's'}`));
-  if (resourceTotal) chips.appendChild(makeChip(`${resourceTotal} resource spot${resourceTotal === 1 ? '' : 's'}`));
-  if (!chestTotal && !resourceTotal) chips.appendChild(makeChip('Nothing tracked on this zone'));
+  if (chestTotal) chips.appendChild(makeChip(plural(chestTotal, 'n_chest', 'n_chests')));
+  if (resourceTotal) chips.appendChild(makeChip(plural(resourceTotal, 'n_resource_spot', 'n_resource_spots')));
+  if (!chestTotal && !resourceTotal) chips.appendChild(makeChip(t('nothing_tracked')));
   card.appendChild(chips);
 
   const body = document.createElement('div');
@@ -167,10 +168,10 @@ function showDetail(zoneName) {
     section.className = 'zone-section';
     const title = document.createElement('div');
     title.className = 'floating-title';
-    title.textContent = 'Chests';
+    title.textContent = t('chests');
     section.appendChild(title);
     for (const kind of chestRows) {
-      section.appendChild(kvRow(chestIsBig(kind) ? '◼' : '●', CHEST_COLORS[CHEST_COLOR_KEY[kind]], CHEST_LABELS[kind], info.chests[kind]));
+      section.appendChild(kvRow(chestIsBig(kind) ? '◼' : '●', CHEST_COLORS[CHEST_COLOR_KEY[kind]], chestLabel(kind), info.chests[kind]));
     }
     body.appendChild(section);
   }
@@ -181,7 +182,7 @@ function showDetail(zoneName) {
     section.className = 'zone-section';
     const title = document.createElement('div');
     title.className = 'floating-title';
-    title.textContent = 'Resources';
+    title.textContent = t('resources');
     section.appendChild(title);
     for (const spot of spots) {
       section.appendChild(kvRow('●', RESOURCE_COLORS[(spot.name || '').toLowerCase()] || '#888888', spot.name, spot.count));
@@ -198,5 +199,7 @@ el('lookup-search').addEventListener('input', (e) => {
   el('lookup-detail').hidden = true;
   renderResults(e.target.value);
 });
+
+document.addEventListener('i18nchange', () => renderResults(el('lookup-search').value));
 
 loadZones().then(() => renderResults(el('lookup-search').value));
