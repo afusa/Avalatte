@@ -34,13 +34,12 @@ docker compose up -d --build
 
 **Everyone else** (per player):
 
-1. Get the built agent (see [Building the agent](#building-the-agent)) plus
-   `agent/Avalatte.Agent/avalatte-agent.template.json`.
-2. Rename the template to `avalatte-agent.json` next to the exe, and fill in
-   the room name and its password (get both from whoever hosts the server —
-   whoever pushes or views a room first is the one who sets its password).
-3. Run `Avalatte.exe`. First launch walks you through picking a name and
+1. Get the built agent (see [Building the agent](#building-the-agent)).
+2. Run `Avalatte.exe`. First launch walks you through picking a name and
    calibrating; it then sits in the system tray.
+3. On the dashboard's Room card, enter the room name and its password (get
+   both from whoever hosts the server — whoever pushes or views a room first
+   is the one who sets its password) and hit Save.
 4. In Albion (borderless or windowed, not exclusive fullscreen): open the
    world map, hover a portal, press **F9**.
 5. Open the shared map at the server's URL + `/map` (or just click "Open
@@ -104,11 +103,6 @@ plain JSON file, hand-edited:
 | `debug` | save each parsed tooltip crop + text to `debug/`, next to the exe |
 | `zonesPath` | where the bundled zone list lives (default `data/zones.json`) |
 | `localPort` | port for the agent's own dashboard (default 8422) |
-
-`agent/Avalatte.Agent/avalatte-agent.template.json` is the distributable
-starting point — it ships with the real server URL but a blank
-`roomPassword`; fill in the real one before handing it to a guildmate (never
-commit a real room password).
 
 ### Debugging a bad reading
 
@@ -320,9 +314,8 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 
 Produces `publish/Avalatte.exe` (self-contained, ~33MB single file — no .NET
 install needed on the target machine) plus `publish/wwwroot/` (the
-dashboard). Copy `data/zones.json` into `publish/data/zones.json`, and
-`avalatte-agent.template.json` alongside the exe, before handing the folder
-to a guildmate.
+dashboard). Copy `data/zones.json` into `publish/data/zones.json` before
+handing the folder to a guildmate.
 
 Windows only — the agent uses the built-in Windows OCR engine
 (`Windows.Media.Ocr`) directly.
