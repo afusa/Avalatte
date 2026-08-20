@@ -92,6 +92,9 @@ void RunAgent()
     var scanner = new Scanner(config, registry, sync, ocr);
     scanner.Start();
 
+    var updateChecker = new UpdateChecker();
+    _ = updateChecker.CheckAsync();
+
     var tray = new TrayIcon(
         string.IsNullOrEmpty(config.PlayerName) ? "Avalatte" : $"Avalatte — {config.PlayerName}",
         onOpenDashboard: OpenDashboard,
@@ -139,7 +142,10 @@ void RunAgent()
             config.MapTitleNameStartFraction,
             config.MapTitleNameWidthFraction,
             scanner.Status.RecentCaptures,
-            scanner.Status.Errors),
+            scanner.Status.Errors,
+            updateChecker.Available,
+            updateChecker.LatestVersion,
+            updateChecker.UpdateUrl),
         AgentJsonContext.Default.StatusResponse));
 
     // Toggles the same Start/Stop the tray icon's Exit path already relies

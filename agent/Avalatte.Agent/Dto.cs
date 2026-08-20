@@ -25,7 +25,10 @@ internal record StatusResponse(
     double MapTitleNameStartFraction,
     double MapTitleNameWidthFraction,
     List<CaptureLogEntry> RecentCaptures,
-    List<string> Errors);
+    List<string> Errors,
+    bool UpdateAvailable,
+    string? LatestVersion,
+    string? UpdateUrl);
 
 // One outcome per manual capture (hotkey press or "Capture Now" click) — the
 // agent never polls, so this is a short, meaningful log rather than noise.
@@ -44,6 +47,12 @@ internal record CalibrateRect(double X, double Y, double W, double H);
 internal record ProfileUpdate(string? PlayerName, string? Room, string? RoomPassword);
 
 internal record ErrorResponse(string Error);
+
+// GitHub REST shape (only the fields UpdateChecker actually reads) — snake_case
+// to match GitHub's API, independent of the local page's own camelCase.
+internal record GitHubRelease(
+    [property: JsonPropertyName("tag_name")] string TagName,
+    [property: JsonPropertyName("html_url")] string HtmlUrl);
 
 // snake_case to match the Python sync server's existing REST contract
 // (server/main.py), independent of the local page's own camelCase.
@@ -72,6 +81,7 @@ internal record PresencePushPayload(
 [JsonSerializable(typeof(PresencePushPayload))]
 [JsonSerializable(typeof(ProfileUpdate))]
 [JsonSerializable(typeof(ErrorResponse))]
+[JsonSerializable(typeof(GitHubRelease))]
 internal partial class AgentJsonContext : JsonSerializerContext
 {
 }

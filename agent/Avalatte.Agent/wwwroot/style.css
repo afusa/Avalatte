@@ -301,6 +301,12 @@ input::placeholder { color: var(--text-faint); }
 
 /* --- dashboard --- */
 
+.update-banner {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 13px;
+  border: 1px solid var(--border-strong); background: linear-gradient(#1d1710, #16130f 70%);
+}
+.update-banner-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); }
+
 .status-banner {
   border: 1px solid #2f4033; border-radius: 13px; background: linear-gradient(#181d18, #16130f 70%);
   padding: 16px 18px; display: flex; align-items: center; gap: 16px;
@@ -394,5 +400,6 @@ input::placeholder { color: var(--text-faint); }
   .two-col { grid-template-columns: 1fr; }
   .identity-grid { grid-template-columns: 1fr; }
   .status-banner { flex-wrap: wrap; }
+  .update-banner { flex-wrap: wrap; }
   .status-zone { text-align: left; }
 }

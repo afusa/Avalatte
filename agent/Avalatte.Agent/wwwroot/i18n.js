@@ -52,6 +52,10 @@
       share_discord_failed: 'Could not copy',
       open_shared_map: 'Open shared map ↗',
 
+      update_available: 'Version {version} is available.',
+      update_download: 'Download update',
+      dismiss: 'Dismiss',
+
       agent_running: 'Agent running',
       agent_paused: 'Agent paused',
       status_sub_running: 'Capture via hotkey or the button below · nothing scans on its own',
@@ -155,6 +159,10 @@
       share_discord_copied: 'Copié ! Colle-le sur Discord',
       share_discord_failed: 'Impossible de copier',
       open_shared_map: 'Ouvrir la carte partagée ↗',
+
+      update_available: 'La version {version} est disponible.',
+      update_download: 'Télécharger la mise à jour',
+      dismiss: 'Ignorer',
 
       agent_running: 'Agent actif',
       agent_paused: 'Agent en pause',

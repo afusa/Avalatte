@@ -13,6 +13,11 @@
          Avalatte.Agent internally (no user-visible benefit to renaming
          those, and real risk of breaking references for no gain). -->
     <AssemblyName>Avalatte</AssemblyName>
+    <!-- Drives Assembly.GetName().Version, which UpdateChecker compares
+         against the latest GitHub release tag — bump this on every release
+         (matching the git tag, e.g. 0.0.6) or the update banner will either
+         nag forever or never show. -->
+    <Version>0.0.6</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- No console window on launch — the tray icon is the visible presence
          instead. Launching from an existing terminal (e.g. `test-frame`)

@@ -66,7 +66,20 @@ async function refreshStatus() {
   if (screen === 'dash') renderDash(status);
 }
 
+// Dismissal is per-version so a later release re-shows the banner instead of
+// staying silently suppressed forever once someone's clicked past one.
+let dismissedUpdateVersion = localStorage.getItem('avalatte:dismissedUpdate') || '';
+
 function renderDash(status) {
+  const updateBanner = el('update-banner');
+  if (status.updateAvailable && status.latestVersion !== dismissedUpdateVersion) {
+    updateBanner.hidden = false;
+    el('update-banner-text').textContent = t('update_available', { version: status.latestVersion });
+    el('update-banner-link').href = status.updateUrl;
+  } else {
+    updateBanner.hidden = true;
+  }
+
   const banner = el('status-banner');
   banner.classList.toggle('paused', !status.running);
   el('status-title').textContent = status.running ? t('agent_running') : t('agent_paused');
@@ -158,6 +171,14 @@ function agoText(iso) {
 
 setInterval(refreshStatus, 1000);
 refreshStatus();
+
+// --- update banner ---
+
+el('update-banner-dismiss').addEventListener('click', () => {
+  dismissedUpdateVersion = lastStatus?.latestVersion || '';
+  localStorage.setItem('avalatte:dismissedUpdate', dismissedUpdateVersion);
+  el('update-banner').hidden = true;
+});
 
 // --- language switcher ---
 
