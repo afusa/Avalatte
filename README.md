@@ -53,11 +53,13 @@ and **Exit**.
 
 **First run** walks through two steps: your name (shown to guildmates on the
 shared map), then Calibrate — a countdown gives you time to switch to the
-game and open the world map, then it screenshots and lets you drag a box
-around the current-zone name. It OCRs the box immediately and tells you
-whether it recognized the zone. Both can be redone any time from the
-dashboard (a **Player & Room** panel, and a **Calibrate** button) — redo
-Calibrate if readings stop working after a resolution or UI-scale change.
+game and hold still on the normal gameplay screen (no need to open the
+map — the current-zone name shows there too), then it screenshots and lets
+you drag a box around it. It OCRs the box immediately and tells you whether
+it recognized the zone. Both can be redone any time from the dashboard
+(click the pencil on the Player tile to rename, a **Room** panel, and a
+**Calibrate** button) — redo Calibrate if readings stop working after a
+resolution or UI-scale change.
 
 **Capture**: hover a portal, press the hotkey (default `F9`) — works while
 the game has focus, no alt-tabbing needed. "Capture Now" on the dashboard

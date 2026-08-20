@@ -19,8 +19,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* `min-height: 100%` alone only sets a floor, not a *definite* size — and
+   body's own `height: 100%` can't resolve against html's height at all
+   unless html's height is definite too (its height is `auto` otherwise,
+   min-height notwithstanding). Both need an explicit height so body's
+   flex:1 children (the .page column, and in turn the map tab) have real
+   free space to grow into instead of collapsing to content size; min-height
+   stays alongside so taller content still pushes the window to scroll
+   instead of clipping. */
 html, body {
   margin: 0;
+  height: 100%;
   min-height: 100%;
   background: var(--bg);
   color: var(--text);
@@ -73,10 +82,14 @@ input::placeholder { color: var(--text-faint); }
   gap: 16px;
 }
 
-/* While the Map tab is active, screen-dash grows to fill the remaining
-   window height and the map itself breaks out to full viewport width
-   (the topbar's already full-width — only the 700px page column needs to
-   widen) so the graph isn't stuck in a small card. */
+/* While the Map tab is active, the page's own padding is dropped (it was
+   eating 90px of vertical space that should've gone to the map), screen-dash
+   grows to fill the remaining window height, and the map itself breaks out
+   to full viewport width (the topbar's already full-width — only the 700px
+   page column needs to widen) so the graph isn't stuck in a small card. */
+.page.map-mode {
+  padding: 0;
+}
 .page.map-mode #screen-dash {
   flex: 1;
   min-height: 0;
@@ -84,6 +97,7 @@ input::placeholder { color: var(--text-faint); }
 .page.map-mode #tab-map {
   flex: 1;
   display: flex;
+  flex-direction: column;
   min-height: 0;
   width: 100vw;
   position: relative;
@@ -103,7 +117,7 @@ input::placeholder { color: var(--text-faint); }
 .tab-btn.active { background: #2a2117; border-color: var(--border-strong); color: var(--gold-bright); }
 
 #tab-map { border-top: 1px solid var(--border-strong); }
-.map-frame { display: block; width: 100%; height: 70vh; min-height: 420px; flex: 1; border: 0; background: var(--bg-inset); }
+.map-frame { display: block; width: 100%; min-height: 420px; flex: 1; border: 0; background: var(--bg-inset); }
 
 .btn-link {
   display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px;
@@ -148,8 +162,6 @@ input::placeholder { color: var(--text-faint); }
   border: 1px solid #3b3226; border-bottom-width: 2px; border-radius: 6px;
   padding: 4px 9px; background: var(--bg-field);
 }
-.key-inline { font-family: "JetBrains Mono", monospace; color: var(--gold-bright); }
-
 .error-text { color: var(--red); font-size: 12.5px; margin: 0; min-height: 1em; }
 
 /* --- inputs / buttons --- */
