@@ -28,6 +28,9 @@ function showScreen(next) {
   screen = next;
   for (const id of SCREENS) el(`screen-${id}`).hidden = id !== screen;
   el('open-shared-map').hidden = screen !== 'dash';
+  el('share-discord').hidden = screen !== 'dash';
+  el('dash-tabs').hidden = screen !== 'dash';
+  if (screen !== 'dash') setTab('settings');
 }
 
 // --- status polling ---
@@ -54,7 +57,6 @@ async function refreshStatus() {
   }
 
   if (!profileInputsTouched) {
-    el('player-input').value = status.playerName;
     el('room-input').value = status.room;
     el('room-password-input').value = status.roomPassword;
   }
@@ -79,12 +81,18 @@ function renderDash(status) {
     : 'no zone read yet';
 
   const stats = [
-    ['Player', status.playerName || '—'],
     ['Frames scanned', String(status.framesScanned)],
     ['Last reading', status.lastReading ? agoText(status.lastReadingAt) : '(none yet)'],
     ['Server', status.serverReachable ? 'reachable' : 'unreachable'],
   ];
-  el('stat-grid').innerHTML = stats
+  const playerTile = `<div class="stat-tile stat-tile-player">
+    <button id="edit-name-btn" class="stat-edit-btn" type="button" title="Edit display name" aria-label="Edit display name">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+    </button>
+    <div class="stat-label">Player</div>
+    <div class="stat-value">${escapeHtml(status.playerName || '—')}</div>
+  </div>`;
+  el('stat-grid').innerHTML = playerTile + stats
     .map(([k, v]) => `<div class="stat-tile"><div class="stat-label">${escapeHtml(k)}</div><div class="stat-value">${escapeHtml(v)}</div></div>`)
     .join('');
 
@@ -96,9 +104,13 @@ function renderDash(status) {
   // Carrying the password in the link means the browser lands straight on
   // the room instead of prompting — the web page scrubs it from the address
   // bar as soon as the join succeeds (see setRoom() in server/static/app.js).
-  el('open-shared-map').href = status.roomPassword
+  const shareLink = status.roomPassword
     ? `${status.serverUrl}/?room=${encodeURIComponent(status.room)}&password=${encodeURIComponent(status.roomPassword)}`
     : `${status.serverUrl}/?room=${encodeURIComponent(status.room)}`;
+  el('open-shared-map').href = shareLink;
+  el('share-discord').dataset.link = shareLink;
+  el('share-discord').dataset.room = status.room;
+  setMapLink(shareLink);
 
   const [x, y, w, h] = status.mapTitleRect;
   el('crop-summary').textContent = `crop x${x.toFixed(2)} y${y.toFixed(2)} · ${w.toFixed(2)}×${h.toFixed(2)}`;
@@ -325,20 +337,18 @@ el('calibrate-save').addEventListener('click', async () => {
   refreshStatus();
 });
 
-// --- player & room ---
+// --- room ---
 
 let profileInputsTouched = false;
-el('player-input').addEventListener('input', () => { profileInputsTouched = true; });
 el('room-input').addEventListener('input', () => { profileInputsTouched = true; });
 el('room-password-input').addEventListener('input', () => { profileInputsTouched = true; });
-for (const id of ['player-input', 'room-input', 'room-password-input']) {
+for (const id of ['room-input', 'room-password-input']) {
   el(id).addEventListener('keydown', (e) => {
     if (e.key === 'Enter') el('profile-save').click();
   });
 }
 
 el('profile-save').addEventListener('click', async () => {
-  const playerName = el('player-input').value.trim();
   const room = el('room-input').value.trim();
   const roomPassword = el('room-password-input').value;
   const resultEl = el('profile-result');
@@ -348,7 +358,7 @@ el('profile-save').addEventListener('click', async () => {
     const resp = await fetch('/api/config/profile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerName, room, roomPassword }),
+      body: JSON.stringify({ room, roomPassword }),
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
@@ -357,11 +367,64 @@ el('profile-save').addEventListener('click', async () => {
       return;
     }
     profileInputsTouched = false;
-    resultEl.textContent = `Saved — "${playerName}" in room "${room}".`;
+    resultEl.textContent = `Saved — room "${room}".`;
     refreshStatus();
   } catch {
     resultEl.textContent = 'Could not reach the local agent.';
     resultEl.classList.add('error-text');
+  }
+});
+
+// --- display name (edit popup on the Player stat tile) ---
+//
+// The tile's HTML is rebuilt on every status poll, so the edit button can't
+// hold its own listener — stat-grid itself persists across renders, so the
+// click is delegated through it instead. Only playerName is sent to the
+// partial-update endpoint, leaving room/roomPassword untouched.
+
+const editNameDialog = el('edit-name-dialog');
+
+el('stat-grid').addEventListener('click', (e) => {
+  if (!e.target.closest('#edit-name-btn')) return;
+  el('edit-name-error').textContent = '';
+  el('edit-name-input').value = lastStatus?.playerName || '';
+  editNameDialog.showModal();
+  el('edit-name-input').select();
+});
+
+editNameDialog.addEventListener('click', (e) => {
+  if (e.target === editNameDialog) editNameDialog.close();
+});
+
+el('edit-name-cancel').addEventListener('click', () => editNameDialog.close());
+
+el('edit-name-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') el('edit-name-save').click();
+});
+
+el('edit-name-save').addEventListener('click', async () => {
+  const playerName = el('edit-name-input').value.trim();
+  const errorEl = el('edit-name-error');
+  errorEl.textContent = '';
+  if (!playerName) {
+    errorEl.textContent = 'Name cannot be empty.';
+    return;
+  }
+  try {
+    const resp = await fetch('/api/config/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName }),
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      errorEl.textContent = err.error || `Failed (${resp.status})`;
+      return;
+    }
+    editNameDialog.close();
+    refreshStatus();
+  } catch {
+    errorEl.textContent = 'Could not reach the local agent.';
   }
 });
 
@@ -389,4 +452,78 @@ el('pause-toggle').addEventListener('click', async () => {
     btn.disabled = false;
     refreshStatus();
   }
+});
+
+// --- share to discord ---
+//
+// The link already carries the room password as a query param (see
+// shareLink in renderDash), so whoever clicks it in Discord lands straight
+// on the room with no password prompt. There's no Discord bot/webhook here
+// — this just copies a ready-to-paste invite message to the clipboard.
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+}
+
+// --- dash tabs (settings / map) ---
+//
+// The map tab's iframe points at the same room+password link as "Open
+// shared map" — there's no separate rendering here, just the server's
+// existing web app loaded inline, given the full window instead of a
+// cramped card so the graph has room to breathe. src is only set while
+// the tab is active, and cleared when you switch away or the room/password
+// changes underneath it, so an unviewed or stale embed isn't sitting there
+// holding a websocket open for no reason.
+
+let activeTab = 'settings';
+let mapLink = '';
+
+function setMapLink(link) {
+  const changed = link !== mapLink;
+  mapLink = link;
+  if (activeTab === 'map' && changed) el('map-frame').src = mapLink;
+}
+
+function setTab(tab) {
+  activeTab = tab;
+  el('tab-settings').hidden = tab !== 'settings';
+  el('tab-map').hidden = tab !== 'map';
+  el('page').classList.toggle('map-mode', tab === 'map');
+  el('tab-btn-settings').classList.toggle('active', tab === 'settings');
+  el('tab-btn-map').classList.toggle('active', tab === 'map');
+  el('map-frame').src = tab === 'map' && mapLink ? mapLink : 'about:blank';
+}
+
+el('dash-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('.tab-btn');
+  if (btn) setTab(btn.dataset.tab);
+});
+
+el('share-discord').addEventListener('click', async () => {
+  const btn = el('share-discord');
+  const label = el('share-discord-label');
+  const { link, room } = btn.dataset;
+  if (!link) return;
+  const ok = await copyText(`Join the Avalatte map for room "${room}": ${link}`);
+  const prevText = label.textContent;
+  label.textContent = ok ? 'Copied! Paste in Discord' : 'Could not copy';
+  btn.classList.toggle('copied', ok);
+  setTimeout(() => {
+    label.textContent = prevText;
+    btn.classList.remove('copied');
+  }, 1800);
 });

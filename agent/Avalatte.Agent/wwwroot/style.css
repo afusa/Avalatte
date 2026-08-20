@@ -26,10 +26,27 @@ html, body {
   color: var(--text);
   font: 14px/1.5 Barlow, "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
+body { display: flex; flex-direction: column; }
 
 input, button { font-family: inherit; }
 input::placeholder { color: var(--text-faint); }
+
+/* --- top bar --- */
+/* Full-width, sits above the constrained content column below it — logo,
+   app name, and (only on the dash screen) the settings/map tabs. */
+
+.topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex: none;
+}
+.topbar-logo { width: 26px; height: 26px; object-fit: contain; flex: none; }
+.topbar-title { font-family: Spectral, serif; font-size: 16px; font-weight: 600; color: var(--text); letter-spacing: .01em; }
+.grow { flex: 1; }
 
 .page {
   max-width: 700px;
@@ -38,6 +55,8 @@ input::placeholder { color: var(--text-faint); }
   display: flex;
   flex-direction: column;
   gap: 16px;
+  flex: 1;
+  min-height: 0;
 }
 
 #screen-dash {
@@ -46,21 +65,54 @@ input::placeholder { color: var(--text-faint); }
   gap: 16px;
 }
 
-/* --- header --- */
+/* screen-dash's gap only spaces its direct children (the two tab panels) —
+   tab-settings needs its own so the cards inside it keep the same rhythm. */
+#tab-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 
-.header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
-.logo { width: 52px; height: 52px; object-fit: contain; flex: none; }
-.header-text { flex: 1; }
-.title { font-family: Spectral, serif; font-size: 26px; font-weight: 600; color: var(--text); letter-spacing: .01em; }
-.subtitle { font-size: 13px; line-height: 1.5; color: var(--text-dim); margin: 2px 0 0; max-width: 480px; }
+/* While the Map tab is active, screen-dash grows to fill the remaining
+   window height and the map itself breaks out to full viewport width
+   (the topbar's already full-width — only the 700px page column needs to
+   widen) so the graph isn't stuck in a small card. */
+.page.map-mode #screen-dash {
+  flex: 1;
+  min-height: 0;
+}
+.page.map-mode #tab-map {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  width: 100vw;
+  position: relative;
+  left: 50%;
+  margin-left: -50vw;
+}
+
+/* --- dash tabs --- */
+
+.tab-bar { display: flex; gap: 4px; }
+.tab-btn {
+  height: 30px; padding: 0 14px;
+  border: 1px solid transparent; border-radius: 7px; background: transparent;
+  color: var(--text-dim); font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { background: #2a2117; border-color: var(--border-strong); color: var(--gold-bright); }
+
+#tab-map { border-top: 1px solid var(--border-strong); }
+.map-frame { display: block; width: 100%; height: 70vh; min-height: 420px; flex: 1; border: 0; background: var(--bg-inset); }
 
 .btn-link {
   display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px;
   border-radius: 9px; border: 1px solid var(--border-strong); background: #2a2117;
   color: var(--gold-bright); font-size: 12.5px; font-weight: 600; white-space: nowrap;
-  text-decoration: none;
+  text-decoration: none; cursor: pointer;
 }
 .btn-link:hover { background: #38291a; color: var(--gold-bright); }
+.btn-link.copied { border-color: var(--green); color: var(--green); }
 
 /* --- cards / panels --- */
 
@@ -204,6 +256,7 @@ input::placeholder { color: var(--text-faint); }
 
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .stat-tile {
+  position: relative;
   padding: 12px 13px; border-radius: 11px; background: var(--bg-panel); border: 1px solid var(--border);
   display: flex; flex-direction: column; gap: 5px; min-width: 0;
 }
@@ -212,15 +265,22 @@ input::placeholder { color: var(--text-faint); }
   font-family: "JetBrains Mono", monospace; font-size: 15px; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.stat-tile-player .stat-value { padding-right: 18px; } /* clear the edit icon */
+.stat-edit-btn {
+  position: absolute; top: 7px; right: 7px; width: 20px; height: 20px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 6px; background: transparent; color: var(--text-faint); cursor: pointer;
+}
+.stat-edit-btn:hover { background: var(--bg-field); color: var(--gold-bright); }
 
 .section-head { display: flex; align-items: baseline; gap: 10px; }
 .section-label { font-family: Spectral, serif; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--text-dim); }
 .section-rule { flex: 1; height: 1px; background: var(--border); }
 .section-note { font-size: 11.5px; color: var(--text-faint); }
 
-.identity-grid { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end; }
+.identity-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
 /* Grid items default to `min-width: auto`, which floors each 1fr column at
-   its content's min-content width — with three text inputs that floor adds
+   its content's min-content width — with two text inputs that floor adds
    up to wider than the panel, so the grid overflows and pushes the (auto-
    width) Save button out of view instead of letting the inputs shrink. */
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -245,6 +305,22 @@ input::placeholder { color: var(--text-faint); }
 .upload-state { font-family: "JetBrains Mono", monospace; font-size: 11px; flex: none; }
 
 .error-list { color: #d9a441; margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+
+/* --- popup dialogs --- */
+
+.popup-dialog {
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  background: var(--bg-panel);
+  color: var(--text);
+  padding: 20px 22px;
+  width: min(340px, 90vw);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
+}
+.popup-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.popup-title { font-family: Spectral, serif; font-size: 17px; font-weight: 600; color: var(--text); margin: 0 0 2px; }
+.popup-dialog .input { width: 100%; margin: 12px 0 4px; }
+.popup-actions { margin-top: 4px; }
 
 @media (max-width: 620px) {
   .stat-grid { grid-template-columns: repeat(2, 1fr); }

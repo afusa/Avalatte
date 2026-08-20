@@ -11,16 +11,18 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="page">
 
-<div class="header">
-  <img src="/logo.png" alt="" class="logo">
-  <div class="header-text">
-    <div class="title">Avalatte</div>
-    <p class="subtitle">Captures locally on this machine and pushes sightings to your guild's server. This page is only for you — the shared map lives on the server.</p>
+<header class="topbar" id="topbar">
+  <img src="/logo.png" alt="" class="topbar-logo">
+  <div class="topbar-title">Avalatte</div>
+  <div class="grow"></div>
+  <div class="tab-bar" id="dash-tabs" hidden>
+    <button class="tab-btn active" id="tab-btn-settings" data-tab="settings">Settings</button>
+    <button class="tab-btn" id="tab-btn-map" data-tab="map">Map</button>
   </div>
-  <a href="#" id="open-shared-map" class="btn-link" hidden target="_blank" rel="noopener">Open shared map ↗</a>
-</div>
+</header>
+
+<div class="page" id="page">
 
 <section class="card" id="screen-welcome" hidden>
   <div class="card-accent accent-start"></div>
@@ -106,6 +108,25 @@
 
 <div id="screen-dash" hidden>
 
+<div id="tab-map" hidden>
+  <iframe id="map-frame" class="map-frame" title="Shared map"></iframe>
+</div>
+
+<div id="tab-settings">
+
+  <section class="card" id="about-card">
+    <div class="card-body">
+      <p class="card-text">Captures locally on this machine and pushes sightings to your guild's server. The map itself lives on the server — this page can show it, but it's not stored here.</p>
+      <div class="row">
+        <button id="share-discord" class="btn-link" hidden title="Copy an invite link to paste in Discord">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.45.86-.61 1.25a18.3 18.3 0 0 0-5.48 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.89 1.52.07.07 0 0 0-.03.03C1.2 8.68.5 12.85.83 16.97a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .09-.03c.46-.63.87-1.3 1.23-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.28a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.24.19.37.28a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 2a.08.08 0 0 0 .09.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.4-4.76-.67-8.9-2.83-12.57a.06.06 0 0 0-.03-.03ZM8.68 14.45c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm6.67 0c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/></svg>
+          <span id="share-discord-label">Share to Discord</span>
+        </button>
+        <a href="#" id="open-shared-map" class="btn-link" hidden target="_blank" rel="noopener">Open shared map ↗</a>
+      </div>
+    </div>
+  </section>
+
   <div class="status-banner" id="status-banner">
     <div class="status-dot-wrap">
       <span class="status-dot-halo" id="status-halo"></span>
@@ -127,15 +148,11 @@
   <section class="card">
     <div class="card-body">
       <div class="section-head">
-        <span class="section-label">Identity &amp; room</span>
+        <span class="section-label">Room</span>
         <span class="section-rule"></span>
         <span class="section-note">saved locally</span>
       </div>
       <div class="identity-grid">
-        <div class="field">
-          <label>Display name</label>
-          <input id="player-input" class="input" autocomplete="off" placeholder="Player name">
-        </div>
         <div class="field">
           <label>Upload to room</label>
           <input id="room-input" class="input" autocomplete="off" placeholder="Room">
@@ -204,6 +221,20 @@
 </div>
 
 </div>
+
+</div>
+<dialog id="edit-name-dialog" class="popup-dialog">
+  <div class="popup-title">Display name</div>
+  <p class="card-text">Shown on the shared map when you enter a zone.</p>
+  <input id="edit-name-input" class="input" autocomplete="off" placeholder="Player name" maxlength="40">
+  <p id="edit-name-error" class="error-text"></p>
+  <div class="row popup-actions">
+    <span class="grow"></span>
+    <button type="button" id="edit-name-cancel" class="btn btn-plain">Cancel</button>
+    <button type="button" id="edit-name-save" class="btn btn-primary">Save</button>
+  </div>
+</dialog>
+
 <script src="/app.js"></script>
 </body>
 </html>
