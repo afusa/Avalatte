@@ -14,8 +14,17 @@
 
 <div id="app" hidden>
   <header id="topbar">
-    <img class="brand-logo" src="/logo.png" alt="">
-    <div class="brand">Avalatte</div>
+    <a href="/" class="brand-link">
+      <img class="brand-logo" src="/logo.png" alt="">
+      <div class="brand">Avalatte</div>
+    </a>
+    <div class="topbar-sep"></div>
+    <nav class="nav-links">
+      <a class="nav-link" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg>Home</a>
+      <a class="nav-link" href="/lookup.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>Lookup</a>
+      <a class="nav-link active" href="/map"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg>Map</a>
+      <a class="nav-link" href="/tutorial.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 0 1 4.6-1.4c.6.8.6 1.9-.1 2.6L12 12v1.2"></path><path d="M12 16.5h.01"></path></svg>Tutorial</a>
+    </nav>
     <div class="topbar-sep"></div>
 
     <button id="room-pill" class="pill-btn" title="Switch room">
@@ -73,6 +82,15 @@
         <div id="legend-zones"></div>
         <div class="legend-sep"></div>
         <div id="legend-edges"></div>
+        <div class="legend-sep"></div>
+        <div class="legend-subtitle">Chests</div>
+        <div class="legend-subgroup">Colour</div>
+        <div id="legend-chest-colors"></div>
+        <div class="legend-subgroup">Shape</div>
+        <div id="legend-chest-shapes"></div>
+        <div class="legend-sep"></div>
+        <div class="legend-subtitle">Resource spots</div>
+        <div id="legend-resources"></div>
       </div>
 
       <div id="zoom-controls">

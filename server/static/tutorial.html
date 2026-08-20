@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avalatte — Tutorial</title>
+<link rel="icon" href="/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Spectral:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="page-body">
+  <header id="topbar">
+    <a href="/" class="brand-link">
+      <img class="brand-logo" src="/logo.png" alt="">
+      <div class="brand">Avalatte</div>
+    </a>
+    <div class="topbar-sep"></div>
+    <nav class="nav-links">
+      <a class="nav-link" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg>Home</a>
+      <a class="nav-link" href="/lookup.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>Lookup</a>
+      <a class="nav-link" href="/map"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg>Map</a>
+      <a class="nav-link active" href="/tutorial.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 0 1 4.6-1.4c.6.8.6 1.9-.1 2.6L12 12v1.2"></path><path d="M12 16.5h.01"></path></svg>Tutorial</a>
+    </nav>
+  </header>
+
+  <main class="page-main">
+    <div class="page-wrap">
+      <h1 class="section-title">Installing &amp; using the agent</h1>
+      <p class="section-sub">
+        Just want to browse zone data without installing anything? Head to
+        <a class="accent-text" href="/lookup.html">Lookup</a> instead — these steps are for
+        players who want to actively map and sync connections with their guild.
+      </p>
+
+      <div class="step-list">
+        <div class="panel step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h3>Download the agent</h3>
+            <p>Get the latest build from GitHub Releases. It's a self-contained Windows
+            program — no .NET install needed.</p>
+            <a id="download-btn" class="btn-primary" href="https://github.com/afusa/Avalatte/releases">Download for Windows</a>
+            <span id="download-version" class="version-tag"></span>
+            <p class="step-note">Windows SmartScreen may warn about an unrecognized publisher on first run — this is
+            expected for a small unsigned tool; click "More info" → "Run anyway".</p>
+          </div>
+        </div>
+
+        <div class="panel step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h3>Configure your room</h3>
+            <p>Unzip the download. Rename <code>avalatte-agent.template.json</code> to
+            <code>avalatte-agent.json</code> and fill in your guild's room name and password —
+            get both from whoever hosts your server (whoever pushes or views a room first is
+            the one who sets its password).</p>
+          </div>
+        </div>
+
+        <div class="panel step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <h3>Run it and calibrate</h3>
+            <p>Run <code>Avalatte.exe</code> — it sits quietly in the system tray, no console
+            window. First launch walks you through picking a display name, then Calibrate: a
+            countdown gives you time to switch to the game and hold still on a normal gameplay
+            screen (the current-zone name shows there, no need to open the map), then it
+            screenshots and lets you drag a box around it.</p>
+            <p class="step-note">Redo Calibrate any time from the dashboard (left-click the tray icon)
+            if readings stop working after a resolution or UI-scale change.</p>
+          </div>
+        </div>
+
+        <div class="panel step">
+          <div class="step-num">4</div>
+          <div class="step-body">
+            <h3>Capture while you play</h3>
+            <p>In Albion (borderless or windowed, not exclusive fullscreen): open the world map,
+            hover a portal, and press <code>F9</code>. That's it — one frame is grabbed, OCR'd,
+            and pushed to your guild's shared map. "Capture Now" on the dashboard does the same
+            thing without needing to be at the keyboard mid-game.</p>
+            <p class="step-note">Capture is manual only, on purpose — nothing ever reads your screen until you
+            press the hotkey. No background scanning loop, no packet sniffing, no memory reading.</p>
+          </div>
+        </div>
+
+        <div class="panel step">
+          <div class="step-num">5</div>
+          <div class="step-body">
+            <h3>View the shared map</h3>
+            <p>Click "Open shared map" on the agent's dashboard, or visit the
+            <a class="accent-text" href="/map">Map</a> page here and join your room with the same
+            name and password. You'll see every connection your guild has reported, live, plus
+            chests, resource spots, and where everyone currently is.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+  import { wireDownloadButton } from '/release.js';
+  wireDownloadButton(document.getElementById('download-btn'), document.getElementById('download-version'));
+</script>
+</body>
+</html>

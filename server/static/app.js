@@ -120,10 +120,19 @@ async function joinRoom(room, password) {
   return true;
 }
 
+// The map (graph, rail, sidebar) is meaningless without a room to show, so
+// it's pointer-events-blocked and dimmed until one's joined — but this only
+// gates <main>, not the topbar, so the site nav and room-pill stay reachable
+// even while locked out (see .no-room in style.css).
+function updateRoomGate() {
+  el('app').classList.toggle('no-room', !state.room);
+}
+
 function setRoom(room) {
   if (!room) return;
   state.room = room;
   state.roomPassword = state.roomPasswords[room] || '';
+  updateRoomGate();
   localStorage.setItem(LS_ROOM, room);
   const url = new URL(location.href);
   url.searchParams.set('room', room);
@@ -136,12 +145,23 @@ function setRoom(room) {
   refreshAll();
 }
 
+// Closable only when already in a room (room-pill re-opening it to switch)
+// — if you haven't joined one yet, joining isn't optional, so there's no
+// dismissing your way out of it.
+function openRoomsDialog() {
+  el('rooms-close').hidden = !state.room;
+  el('rooms-dialog').show();
+}
+
 el('room-pill').addEventListener('click', () => {
   el('room-error').textContent = '';
   renderRoomList();
-  el('rooms-dialog').showModal();
+  openRoomsDialog();
 });
-el('rooms-close').addEventListener('click', () => el('rooms-dialog').close());
+el('rooms-close').addEventListener('click', () => {
+  if (!state.room) return;
+  el('rooms-dialog').close();
+});
 el('room-join').addEventListener('click', async () => {
   const name = el('room-new').value.trim();
   const password = el('room-password').value;
@@ -171,7 +191,7 @@ async function autoJoin() {
   el('room-new').value = preferred;
   el('room-password').value = '';
   el('room-error').textContent = '';
-  el('rooms-dialog').showModal();
+  openRoomsDialog();
 }
 
 // --- zones ---
@@ -244,12 +264,13 @@ async function doRefresh() {
       // The room's password no longer matches ours — most likely it emptied
       // out, expired, and got recreated by someone else with a new one.
       state.room = '';
+      updateRoomGate();
       el('room-pill-name').textContent = '—';
       el('room-error').textContent = 'This room\'s password changed — rejoin.';
       el('room-new').value = '';
       el('room-password').value = '';
       renderRoomList();
-      el('rooms-dialog').showModal();
+      openRoomsDialog();
       return;
     }
     throw err;
@@ -761,6 +782,29 @@ el('add-confirm').addEventListener('click', async (e) => {
 
 // --- search overlay ---
 
+// One swatch per chest kind / resource type present on the zone — a count
+// of the same kind collapses to a single swatch plus a "×N" badge instead
+// of repeating it, since the search row has nowhere near the room the
+// graph's marker arc does to draw one dot per instance. Chests and
+// resources are returned as separate groups so a separator can sit between
+// them in the row.
+function zoneMarkers(z) {
+  const chests = [];
+  for (const kind of CHEST_KINDS) {
+    const count = (z.chests && z.chests[kind]) || 0;
+    if (count) {
+      chests.push({ glyph: chestIsBig(kind) ? '◼' : '●', color: CHEST_COLORS[CHEST_COLOR_KEY[kind]], count });
+    }
+  }
+  const resources = [];
+  for (const spot of z.resource_spots || []) {
+    if (spot.count) {
+      resources.push({ glyph: '●', color: RESOURCE_COLORS[(spot.name || '').toLowerCase()] || '#888888', count: spot.count });
+    }
+  }
+  return { chests, resources };
+}
+
 function renderSearchResults(query) {
   const box = el('search-results');
   const q = query.trim().toLowerCase();
@@ -786,10 +830,35 @@ function renderSearchResults(query) {
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = z.name;
+    const markers = document.createElement('span');
+    markers.className = 'search-result-markers';
+    const { chests, resources } = zoneMarkers(z);
+    const appendMarker = ({ glyph, color, count }) => {
+      const marker = document.createElement('span');
+      marker.className = 'search-result-marker';
+      const swatch = document.createElement('span');
+      swatch.style.color = color;
+      swatch.textContent = glyph;
+      marker.appendChild(swatch);
+      if (count > 1) {
+        const badge = document.createElement('span');
+        badge.className = 'count';
+        badge.textContent = `×${count}`;
+        marker.appendChild(badge);
+      }
+      markers.appendChild(marker);
+    };
+    chests.forEach(appendMarker);
+    if (chests.length && resources.length) {
+      const sep = document.createElement('span');
+      sep.className = 'search-result-marker-sep';
+      markers.appendChild(sep);
+    }
+    resources.forEach(appendMarker);
     const meta = document.createElement('span');
     meta.className = 'meta';
     meta.textContent = z.tier ? `T${z.tier}` : typeLabel(z.type);
-    row.append(dot, name, meta);
+    row.append(dot, name, markers, meta);
     row.onmousedown = (e) => {
       e.preventDefault();
       selectZone(z.name);
@@ -860,12 +929,46 @@ function renderLegend() {
     row.append(line, text);
     edgesBox.appendChild(row);
   }
+
+  // Chests encode two independent things — colour (class) and shape
+  // (size) — so they're taught as two separate mini-groups rather than
+  // spelling out all six kind/size combinations.
+  const legendRow = (box, glyph, color, label) => {
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.style.color = color;
+    swatch.textContent = glyph;
+    const text = document.createElement('span');
+    text.textContent = label;
+    row.append(swatch, text);
+    box.appendChild(row);
+  };
+
+  const chestColorsBox = el('legend-chest-colors');
+  chestColorsBox.innerHTML = '';
+  for (const [kind, label] of [['solo', 'Solo'], ['group', 'Group'], ['avalonian', 'Avalonian']]) {
+    legendRow(chestColorsBox, '●', CHEST_COLORS[CHEST_COLOR_KEY[kind]], label);
+  }
+
+  const chestShapesBox = el('legend-chest-shapes');
+  chestShapesBox.innerHTML = '';
+  legendRow(chestShapesBox, '●', 'var(--text-dim)', 'Chest');
+  legendRow(chestShapesBox, '◼', 'var(--text-dim)', 'Cathedral');
+
+  const resourcesBox = el('legend-resources');
+  resourcesBox.innerHTML = '';
+  for (const [name, color] of Object.entries(RESOURCE_COLORS)) {
+    legendRow(resourcesBox, '●', color, name[0].toUpperCase() + name.slice(1));
+  }
 }
 
 graphView = null; // assigned in startApp
 
 async function startApp() {
   el('app').hidden = false;
+  updateRoomGate();
 
   graphView = new GraphView(el('graph-canvas'), {
     onSelect: (zone) => selectZone(zone),

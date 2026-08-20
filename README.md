@@ -43,7 +43,8 @@ docker compose up -d --build
    calibrating; it then sits in the system tray.
 4. In Albion (borderless or windowed, not exclusive fullscreen): open the
    world map, hover a portal, press **F9**.
-5. Open the shared map in a browser at the server's URL.
+5. Open the shared map at the server's URL + `/map` (or just click "Open
+   shared map" on the agent's dashboard).
 
 ## The agent
 
@@ -215,11 +216,16 @@ avalatte serve                    # same server as docker compose, run directly
   The path is remembered after the first import, so `fetch-zones` re-applies
   it automatically — refreshing zone data never silently drops your chests.
 
-## The shared map page
+## The web pages
 
-Open the server's URL in a browser — it'll ask for a room name and password
-(a room join dialog is built in, so one Docker deployment can serve more than
-one guild/group, each in its own password-protected room).
+Opening the server's URL in a browser lands on a Home page with a nav to
+**Lookup** (search any zone's chests/resources — no room or install needed,
+for people who just want to look things up), **Map**, and **Tutorial**.
+
+Open `/map` (or click "Open the map") for the live shared map — it'll offer a
+room name/password prompt (non-blocking; you can still navigate elsewhere
+while it's up), so one Docker deployment can serve more than one guild/group,
+each in its own password-protected room.
 
 Pick a zone (search, or click a node) to center the graph on it; connected
 maps fan out in rings. The layout is a radial tree — each branch gets an arc

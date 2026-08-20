@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avalatte</title>
+<link rel="icon" href="/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Spectral:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="page-body">
+  <header id="topbar">
+    <a href="/" class="brand-link">
+      <img class="brand-logo" src="/logo.png" alt="">
+      <div class="brand">Avalatte</div>
+    </a>
+    <div class="topbar-sep"></div>
+    <nav class="nav-links">
+      <a class="nav-link active" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg>Home</a>
+      <a class="nav-link" href="/lookup.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>Lookup</a>
+      <a class="nav-link" href="/map"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l8 4-8 4-8-4 8-4zM4 13l8 4 8-4"></path></svg>Map</a>
+      <a class="nav-link" href="/tutorial.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 0 1 4.6-1.4c.6.8.6 1.9-.1 2.6L12 12v1.2"></path><path d="M12 16.5h.01"></path></svg>Tutorial</a>
+    </nav>
+  </header>
+
+  <main class="page-main">
+    <div class="page-wrap">
+      <section class="hero">
+        <img class="hero-logo" src="/logo.png" alt="">
+        <h1>Map the Roads of Avalon, together.</h1>
+        <p class="lead">
+          Avalatte reads a portal's timer off your screen with a single keypress and syncs it
+          to a live shared map for your guild — no continuous scanning, no memory reading,
+          just a hotkey. Don't want to map yourself? Just look up what's on a zone instead.
+        </p>
+        <div class="hero-cta">
+          <a id="download-btn" class="btn-primary" href="https://github.com/afusa/Avalatte/releases">Download for Windows</a>
+          <a class="btn-secondary" href="/lookup.html">Look up a zone</a>
+          <a class="btn-secondary" href="/map">Open the map</a>
+        </div>
+        <span id="download-version" class="version-tag"></span>
+      </section>
+
+      <section class="feature-grid">
+        <div class="panel feature-card">
+          <h3>Hotkey capture only</h3>
+          <p>Hover a portal and press F9 (or click "Capture Now"). Nothing ever touches your
+          screen on its own — no background scanning loop, deliberately.</p>
+        </div>
+        <div class="panel feature-card">
+          <h3>Live shared map</h3>
+          <p>Everyone's sightings merge into one room-private graph, synced over WebSocket as
+          your guild explores — connections, chests, resources, and who's where.</p>
+        </div>
+        <div class="panel feature-card">
+          <h3>Zone lookup, no install</h3>
+          <p>Not mapping yourself? Search any Roads of Avalon zone to see its chest and
+          resource spots straight from a browser — no agent, no room, no password.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+  import { wireDownloadButton } from '/release.js';
+  wireDownloadButton(document.getElementById('download-btn'), document.getElementById('download-version'));
+</script>
+</body>
+</html>

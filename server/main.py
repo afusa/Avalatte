@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .layout import full_layout, radial_layout
@@ -172,6 +173,20 @@ async def _teardown_room_after_grace(room: str) -> None:
     _cleanup_tasks.pop(room, None)
 
 
+# The landing page (Home) is the default at "/", not the map — most visitors
+# aren't mapping, they're browsing. The live map lives at its own path so it
+# can be linked/bookmarked separately (the agent's "Open shared map" link
+# points here too, see agent/Avalatte.Agent/wwwroot/app.js).
+@app.get("/")
+async def home_page():
+    return FileResponse(STATIC_DIR / "home.html")
+
+
+@app.get("/map")
+async def map_page():
+    return FileResponse(STATIC_DIR / "map.html")
+
+
 @app.get("/zones")
 async def get_zones():
     return {"zones": _load_zones()}
@@ -294,7 +309,7 @@ async def ws_endpoint(ws: WebSocket, room: str, password: str = ""):
 
 
 # Mounted last, deliberately: FastAPI/Starlette try explicit routes above
-# first and only fall through to this for anything unmatched, so the SPA and
-# the API can share the same origin without the mount shadowing /zones,
-# /rooms, etc. `html=True` serves static/index.html for `/`.
+# first (including "/" and "/map" above) and only fall through to this for
+# anything unmatched — so the static pages and the API can share the same
+# origin without the mount shadowing /zones, /rooms, etc.
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

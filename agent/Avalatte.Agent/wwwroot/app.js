@@ -105,8 +105,8 @@ function renderDash(status) {
   // the room instead of prompting — the web page scrubs it from the address
   // bar as soon as the join succeeds (see setRoom() in server/static/app.js).
   const shareLink = status.roomPassword
-    ? `${status.serverUrl}/?room=${encodeURIComponent(status.room)}&password=${encodeURIComponent(status.roomPassword)}`
-    : `${status.serverUrl}/?room=${encodeURIComponent(status.room)}`;
+    ? `${status.serverUrl}/map?room=${encodeURIComponent(status.room)}&password=${encodeURIComponent(status.roomPassword)}`
+    : `${status.serverUrl}/map?room=${encodeURIComponent(status.room)}`;
   el('open-shared-map').href = shareLink;
   el('share-discord').dataset.link = shareLink;
   el('share-discord').dataset.room = status.room;
