@@ -22,6 +22,8 @@ internal record StatusResponse(
     int FramesScanned,
     bool ServerReachable,
     double[] MapTitleRect,
+    double MapTitleNameStartFraction,
+    double MapTitleNameWidthFraction,
     List<CaptureLogEntry> RecentCaptures,
     List<string> Errors);
 

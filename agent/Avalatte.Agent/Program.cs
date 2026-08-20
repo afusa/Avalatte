@@ -136,6 +136,8 @@ void RunAgent()
             scanner.Status.FramesScanned,
             sync.LastPushSucceeded,
             config.MapTitleRect,
+            config.MapTitleNameStartFraction,
+            config.MapTitleNameWidthFraction,
             scanner.Status.RecentCaptures,
             scanner.Status.Errors),
         AgentJsonContext.Default.StatusResponse));
@@ -222,7 +224,8 @@ void RunAgent()
         config.Save();
 
         using var frame = GrabCurrentFrame();
-        using var crop = Capture.CropRectFraction(frame, config.MapTitleRect);
+        var nameRect = Capture.NarrowRectFraction(config.MapTitleRect, config.MapTitleNameStartFraction, config.MapTitleNameWidthFraction);
+        using var crop = Capture.CropRectFraction(frame, nameRect);
         var lines = await ocr.LinesAsync(crop);
         var matched = lines
             .Select(l => registry.Match(l, config.ZoneMatchCutoff))

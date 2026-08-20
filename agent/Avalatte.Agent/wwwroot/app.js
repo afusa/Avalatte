@@ -243,21 +243,133 @@ el('countdown-cancel').addEventListener('click', () => {
 
 // --- crop ---
 
-let roi = null; // {left, top, width, height} in displayed-image CSS pixels
+// roiFrac is the single source of truth — {x, y, w, h} as fractions of the
+// image's *natural* size, exactly the shape the server persists. Screen
+// pixels (box position/size, drag deltas) are a rendering detail derived
+// from it, recomputed on every zoom change or drag so panning/zooming never
+// needs to touch roiFrac itself.
+let roiFrac = null;
+
+// The map-title widget (tier + color icon + zone name + trailing clock) is a
+// fixed-shape HUD graphic — it only scales with UI settings, it never
+// reflows — so once its width:height ratio is known, the calibration box can
+// be locked to it instead of letting a free-hand drag distort the shape.
+// Seeded from whatever box is already saved (even the untouched default is
+// a reasonable starting shape); DEFAULT_RATIO only applies if that's somehow
+// unavailable.
+const DEFAULT_RATIO = 6.8;
+let refRatio = DEFAULT_RATIO;
+let nameStartFraction = 0.10;
+let nameWidthFraction = 0.78;
+
+const wrap = el('roi-wrap');
+const box = el('roi-box');
+const img = el('calibrate-img');
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 8;
+let zoom = 1;
+let baseWidth = 0; // wrap's own content width — img's rendered width at zoom 1
+
+// Box position is stored in wrap-relative CSS px (box is absolutely
+// positioned inside wrap, which is `position: relative`). getBoundingClientRect
+// is viewport-relative (shifts as wrap scrolls internally), but CSS
+// left/top on an absolutely positioned child are relative to wrap's
+// unscrolled content origin — so wrap.scrollLeft/Top has to be added back in
+// to undo that shift, or the box drifts away from the image the moment
+// you've scrolled a zoomed-in view.
+function imgOffsetInWrap() {
+  const imgRect = img.getBoundingClientRect();
+  const wrapRect = wrap.getBoundingClientRect();
+  return {
+    x: imgRect.left - wrapRect.left + wrap.scrollLeft,
+    y: imgRect.top - wrapRect.top + wrap.scrollTop,
+    imgRect,
+  };
+}
+
+function renderBox() {
+  if (!roiFrac) return;
+  const { x: offX, y: offY, imgRect } = imgOffsetInWrap();
+  box.style.left = `${offX + roiFrac.x * imgRect.width}px`;
+  box.style.top = `${offY + roiFrac.y * imgRect.height}px`;
+  box.style.width = `${roiFrac.w * imgRect.width}px`;
+  box.style.height = `${roiFrac.h * imgRect.height}px`;
+  box.style.display = 'block';
+}
+
+function updateZoomLabel() {
+  el('zoom-level').textContent = `${Math.round(zoom * 100)}%`;
+}
+
+// Zooms so the image point under (clientX, clientY) stays under the cursor —
+// standard "zoom to pointer" feel, so you don't lose your place while
+// zooming in on the exact spot you're trying to place the box against.
+function setZoom(newZoom, clientX, clientY) {
+  newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, newZoom));
+  if (newZoom === zoom || !baseWidth) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const anchorX = (clientX - wrapRect.left) + wrap.scrollLeft;
+  const anchorY = (clientY - wrapRect.top) + wrap.scrollTop;
+  const scale = newZoom / zoom;
+  zoom = newZoom;
+  img.style.width = `${baseWidth * zoom}px`;
+  wrap.scrollLeft = anchorX * scale - (clientX - wrapRect.left);
+  wrap.scrollTop = anchorY * scale - (clientY - wrapRect.top);
+  updateZoomLabel();
+  renderBox();
+}
+
+wrap.addEventListener('wheel', (e) => {
+  if (!roiFrac) return;
+  e.preventDefault();
+  setZoom(zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY);
+}, { passive: false });
+
+el('zoom-in').addEventListener('click', () => {
+  const r = wrap.getBoundingClientRect();
+  setZoom(zoom * 1.5, r.left + r.width / 2, r.top + r.height / 2);
+});
+el('zoom-out').addEventListener('click', () => {
+  const r = wrap.getBoundingClientRect();
+  setZoom(zoom / 1.5, r.left + r.width / 2, r.top + r.height / 2);
+});
 
 async function captureFrame() {
   showScreen('crop');
   el('calibrate-status').textContent = t('capturing');
   el('test-read').hidden = true;
-  roi = null;
+  roiFrac = null;
   el('roi-box').style.display = 'none';
   el('calibrate-save').disabled = true;
   el('calibrate-cancel').textContent = t('cancel'); // reset from a prior "Done" until this capture is saved
 
   const resp = await api('/api/calibrate/frame');
   const blob = await resp.blob();
-  const img = el('calibrate-img');
-  img.onload = () => { el('crop-dims').textContent = `${img.naturalWidth} × ${img.naturalHeight}`; };
+  img.onload = () => {
+    el('crop-dims').textContent = `${img.naturalWidth} × ${img.naturalHeight}`;
+    const rect = lastStatus?.mapTitleRect ?? [0.35, 0.02, 0.30, 0.06];
+    nameStartFraction = lastStatus?.mapTitleNameStartFraction ?? nameStartFraction;
+    nameWidthFraction = lastStatus?.mapTitleNameWidthFraction ?? nameWidthFraction;
+    refRatio = rect[3] > 0 ? (rect[2] * img.naturalWidth) / (rect[3] * img.naturalHeight) : DEFAULT_RATIO;
+    if (!isFinite(refRatio) || refRatio <= 0) refRatio = DEFAULT_RATIO;
+    el('roi-split').style.left = `${nameWidthFraction * 100}%`;
+    el('roi-split-left').style.width = `${nameStartFraction * 100}%`;
+
+    baseWidth = wrap.clientWidth;
+    zoom = 1;
+    img.style.width = `${baseWidth}px`;
+    wrap.scrollLeft = 0;
+    wrap.scrollTop = 0;
+    updateZoomLabel();
+
+    // The box always exists, seeded from whatever calibration is already
+    // saved (even the untouched default is a reasonable starting box) —
+    // calibrating is now "adjust this box" rather than "draw a new one".
+    roiFrac = { x: rect[0], y: rect[1], w: rect[2], h: rect[3] };
+    renderBox();
+    el('calibrate-save').disabled = false;
+  };
   img.src = URL.createObjectURL(blob);
   el('calibrate-status').textContent = t('crop_drag_hint');
 }
@@ -278,52 +390,60 @@ el('calibrate-cancel').addEventListener('click', () => {
   refreshStatus();
 });
 
-const wrap = el('roi-wrap');
-const box = el('roi-box');
-let dragStart = null;
+// The box always exists once a frame is loaded (seeded in captureFrame's
+// img.onload) — calibrating is drag-to-move and drag-the-handle-to-resize,
+// never "draw a new box from nothing". Drag math works in image-fraction
+// space throughout (not screen px) so it stays correct at any zoom level —
+// only imgRect.width/height (the current *displayed* size, not affected by
+// scroll) are needed to turn a mouse-px delta into a fraction delta.
+const handle = el('roi-handle');
+let dragMode = null; // 'move' | 'resize'
+let dragStart = null; // {x, y, roiFrac, imgRect} mouse position + snapshot at mousedown
 
-wrap.addEventListener('mousedown', (e) => {
-  const rect = wrap.getBoundingClientRect();
-  dragStart = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  box.style.left = `${dragStart.x}px`;
-  box.style.top = `${dragStart.y}px`;
-  box.style.width = '0px';
-  box.style.height = '0px';
-  box.style.display = 'block';
+box.addEventListener('mousedown', (e) => {
+  e.stopPropagation();
+  dragMode = 'move';
+  dragStart = { x: e.clientX, y: e.clientY, roiFrac: { ...roiFrac }, imgRect: img.getBoundingClientRect() };
+});
+
+handle.addEventListener('mousedown', (e) => {
+  e.stopPropagation();
+  dragMode = 'resize';
+  dragStart = { x: e.clientX, y: e.clientY, roiFrac: { ...roiFrac }, imgRect: img.getBoundingClientRect() };
 });
 
 window.addEventListener('mousemove', (e) => {
-  if (!dragStart) return;
-  const rect = wrap.getBoundingClientRect();
-  const x = e.clientX - rect.left, y = e.clientY - rect.top;
-  const left = Math.min(dragStart.x, x), top = Math.min(dragStart.y, y);
-  const width = Math.abs(x - dragStart.x), height = Math.abs(y - dragStart.y);
-  box.style.left = `${left}px`;
-  box.style.top = `${top}px`;
-  box.style.width = `${width}px`;
-  box.style.height = `${height}px`;
-  roi = { left, top, width, height };
+  if (!dragMode) return;
+  const dxFrac = (e.clientX - dragStart.x) / dragStart.imgRect.width;
+  const dyFrac = (e.clientY - dragStart.y) / dragStart.imgRect.height;
+
+  if (dragMode === 'move') {
+    const x = Math.min(Math.max(dragStart.roiFrac.x + dxFrac, 0), 1 - dragStart.roiFrac.w);
+    const y = Math.min(Math.max(dragStart.roiFrac.y + dyFrac, 0), 1 - dragStart.roiFrac.h);
+    roiFrac = { ...roiFrac, x, y };
+  } else {
+    // Resize keeps the top-left corner anchored and derives height from
+    // refRatio — the box's shape stays locked to the real widget's
+    // proportions, only its scale changes. Capped by whichever of the
+    // image's remaining width/height would be hit first.
+    const minW = 20 / dragStart.imgRect.width; // never smaller than ~20 displayed px
+    const maxWFromRight = 1 - dragStart.roiFrac.x;
+    const maxWFromBottom = ((1 - dragStart.roiFrac.y) * refRatio * img.naturalHeight) / img.naturalWidth;
+    const w = Math.min(Math.max(minW, dragStart.roiFrac.w + dxFrac), maxWFromRight, maxWFromBottom);
+    const h = (w * img.naturalWidth) / (refRatio * img.naturalHeight);
+    roiFrac = { ...roiFrac, w, h };
+  }
+  renderBox();
 });
 
 window.addEventListener('mouseup', () => {
-  if (dragStart && roi && roi.width > 3 && roi.height > 3) {
-    el('calibrate-save').disabled = false;
-  }
+  dragMode = null;
   dragStart = null;
 });
 
 el('calibrate-save').addEventListener('click', async () => {
-  if (!roi) return;
-  const img = el('calibrate-img');
-  const displayRect = img.getBoundingClientRect();
-  const scaleX = displayRect.width / img.naturalWidth || 1;
-  const scaleY = displayRect.height / img.naturalHeight || 1;
-  const fraction = {
-    x: roi.left / (img.naturalWidth * scaleX),
-    y: roi.top / (img.naturalHeight * scaleY),
-    w: roi.width / (img.naturalWidth * scaleX),
-    h: roi.height / (img.naturalHeight * scaleY),
-  };
+  if (!roiFrac) return;
+  const fraction = { x: roiFrac.x, y: roiFrac.y, w: roiFrac.w, h: roiFrac.h };
 
   const resp = await api('/api/calibrate/save', {
     method: 'POST',

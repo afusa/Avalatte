@@ -88,12 +88,21 @@
       <h2 class="card-title" style="margin:0" data-i18n="crop_title">Drag a box around the zone name</h2>
       <p class="card-text" style="margin:2px 0 0" data-i18n="crop_text">Where it reads the current zone name on the normal gameplay screen</p>
     </div>
+    <div class="zoom-controls">
+      <button type="button" id="zoom-out" class="btn btn-plain" title="Zoom out">−</button>
+      <span class="dim-badge" id="zoom-level">100%</span>
+      <button type="button" id="zoom-in" class="btn btn-plain" title="Zoom in">+</button>
+    </div>
     <span class="dim-badge" id="crop-dims">— × —</span>
   </div>
   <div class="card-body">
     <div class="roi-wrap" id="roi-wrap">
       <img id="calibrate-img" alt="captured frame">
-      <div id="roi-box"></div>
+      <div id="roi-box">
+        <div id="roi-split-left" title="Tier/icon/count — excluded from reading"></div>
+        <div id="roi-split" title="Clock — excluded from reading"></div>
+        <div id="roi-handle" title="Drag to resize"></div>
+      </div>
     </div>
     <p id="calibrate-status" class="card-text" style="margin:12px 0 0"></p>
     <div class="test-read" id="test-read" hidden>

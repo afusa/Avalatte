@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
@@ -47,17 +48,88 @@ public sealed class Ocr
         }
     }
 
-    /// <summary>Upscale small crops — Windows OCR struggles below ~20px
-    /// glyphs, and Albion tooltip text is small at 1080p.</summary>
+    /// <summary>Grayscale + contrast-stretch, then upscale small crops.
+    /// Windows OCR is tuned for document-style black-on-white text; Albion's
+    /// HUD is white/shadowed text over a pale, often low-contrast, colored
+    /// background, which the engine misreads more than plain contrast would.
+    /// Upscaling alone (the original behavior) doesn't fix that — Windows OCR
+    /// also struggles below ~20px glyphs, and Albion tooltip text is small at
+    /// 1080p, so both steps run.</summary>
     private static Bitmap Preprocess(Bitmap image)
     {
-        if (image.Height >= 400) return (Bitmap)image.Clone();
+        using var enhanced = EnhanceContrast(image);
+        if (enhanced.Height >= 400) return (Bitmap)enhanced.Clone();
 
-        var scaled = new Bitmap(image.Width * 2, image.Height * 2, PixelFormat.Format32bppArgb);
+        var scaled = new Bitmap(enhanced.Width * 2, enhanced.Height * 2, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(scaled);
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.DrawImage(image, 0, 0, scaled.Width, scaled.Height);
+        g.DrawImage(enhanced, 0, 0, scaled.Width, scaled.Height);
         return scaled;
+    }
+
+    /// <summary>Convert to grayscale and stretch the 1st-99th luminance
+    /// percentile range to full black-white contrast. A percentile clip
+    /// (rather than raw min/max) keeps a few stray bright/dark pixels — glow
+    /// effects, anti-aliasing specks — from compressing the useful range.</summary>
+    private static Bitmap EnhanceContrast(Bitmap image)
+    {
+        var gray = new Bitmap(image.Width, image.Height, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(gray))
+            g.DrawImage(image, 0, 0, image.Width, image.Height);
+
+        var rect = new Rectangle(0, 0, gray.Width, gray.Height);
+        var data = gray.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+        try
+        {
+            var stride = data.Stride;
+            var bytes = stride * gray.Height;
+            var buffer = new byte[bytes];
+            Marshal.Copy(data.Scan0, buffer, 0, bytes);
+
+            var luminance = new byte[gray.Width * gray.Height];
+            var hist = new int[256];
+            for (var y = 0; y < gray.Height; y++)
+            {
+                var rowStart = y * stride;
+                for (var x = 0; x < gray.Width; x++)
+                {
+                    var i = rowStart + x * 4; // GDI+ 32bppArgb byte order is B,G,R,A
+                    var lum = (byte)(0.299 * buffer[i + 2] + 0.587 * buffer[i + 1] + 0.114 * buffer[i]);
+                    luminance[y * gray.Width + x] = lum;
+                    hist[lum]++;
+                }
+            }
+
+            var total = luminance.Length;
+            var clip = total / 100;
+            int lowVal = 0, cum = 0;
+            for (var v = 0; v < 256; v++) { cum += hist[v]; if (cum > clip) { lowVal = v; break; } }
+            int highVal = 255; cum = 0;
+            for (var v = 255; v >= 0; v--) { cum += hist[v]; if (cum > clip) { highVal = v; break; } }
+            if (highVal <= lowVal) highVal = lowVal + 1; // degenerate flat image — avoid divide by zero
+
+            var scale = 255.0 / (highVal - lowVal);
+            for (var y = 0; y < gray.Height; y++)
+            {
+                var rowStart = y * stride;
+                for (var x = 0; x < gray.Width; x++)
+                {
+                    var i = rowStart + x * 4;
+                    var v = (byte)Math.Clamp((int)((luminance[y * gray.Width + x] - lowVal) * scale), 0, 255);
+                    buffer[i] = v;
+                    buffer[i + 1] = v;
+                    buffer[i + 2] = v;
+                    buffer[i + 3] = 255;
+                }
+            }
+
+            Marshal.Copy(buffer, 0, data.Scan0, bytes);
+        }
+        finally
+        {
+            gray.UnlockBits(data);
+        }
+        return gray;
     }
 
     /// <summary>GDI+ Bitmap -> WinRT SoftwareBitmap via a PNG round-trip

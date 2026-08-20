@@ -190,7 +190,22 @@ public static class Capture
         return frame.Image.Clone(new Rectangle(x0, y0, x1 - x0, y1 - y0), frame.Image.PixelFormat);
     }
 
-    /// <summary>Crop a (x, y, w, h) rectangle given as fractions of the frame size.</summary>
+    /// <summary>Narrow a (x, y, w, h) fraction rect to the [<paramref
+    /// name="startFraction"/>, <paramref name="endFraction"/>] slice of its
+    /// width, y/height unchanged. Used to exclude the map-title widget's
+    /// leading tier/icon/player-count cluster and trailing clock (see
+    /// AgentConfig.MapTitleNameStartFraction/MapTitleNameWidthFraction) from
+    /// the crop sent to OCR, rather than cropping the whole widget and
+    /// stripping that decoration out of the OCR result afterward.</summary>
+    public static double[] NarrowRectFraction(double[] rect, double startFraction, double endFraction) =>
+        new[] { rect[0] + rect[2] * startFraction, rect[1], rect[2] * (endFraction - startFraction), rect[3] };
+
+    /// <summary>Crop a (x, y, w, h) rectangle given as fractions of the frame size.
+    /// The rect is padded outward a little before cropping: a hand-drawn
+    /// calibration box is easy to draw a few pixels too tight, which clips the
+    /// first/last character and quietly drops the OCR match score below the
+    /// fuzzy-match cutoff. The pad scales with the box's own height so it
+    /// stays proportional across resolutions and box sizes.</summary>
     public static Bitmap CropRectFraction(Frame frame, double[] rect)
     {
         var w = frame.Image.Width;
@@ -199,6 +214,13 @@ public static class Capture
         var y0 = (int)(rect[1] * h);
         var x1 = Math.Min(w, x0 + (int)(rect[2] * w));
         var y1 = Math.Min(h, y0 + (int)(rect[3] * h));
+
+        var pad = Math.Max(3, (int)Math.Round((y1 - y0) * 0.15));
+        x0 = Math.Max(0, x0 - pad);
+        y0 = Math.Max(0, y0 - pad);
+        x1 = Math.Min(w, x1 + pad);
+        y1 = Math.Min(h, y1 + pad);
+
         return frame.Image.Clone(new Rectangle(x0, y0, Math.Max(1, x1 - x0), Math.Max(1, y1 - y0)), frame.Image.PixelFormat);
     }
 }

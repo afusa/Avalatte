@@ -73,8 +73,9 @@ public sealed partial class ZoneRegistry
     // Hightree Steep" — blue/yellow/red/black zones show that count, Roads
     // of Avalon zones don't). Longest-first so "VI"/"VIII" aren't cut short
     // by an earlier partial alternative; \b prevents "V" from matching
-    // inside "VI".
-    [GeneratedRegex(@"^\s*(?:\d{1,3}(?:-\d{1,3})?\s+)?(?:VIII|VII|VI|IV|III|II|I|V)\b[\s:.\-–]*", RegexOptions.IgnoreCase)]
+    // inside "VI". The optional trailing [A-Z]? absorbs a stray letter OCR
+    // sometimes glues onto the tier icon (e.g. "IVY" for "IV").
+    [GeneratedRegex(@"^\s*(?:\d{1,3}(?:-\d{1,3})?\s+)?(?:VIII|VII|VI|IV|III|II|I|V)[A-Z]?\b[\s:.\-–]*", RegexOptions.IgnoreCase)]
     private static partial Regex TierPrefixRegex();
 
     [GeneratedRegex(@"[|:•(\[]|\s[-–]\s")]
@@ -103,6 +104,22 @@ public sealed partial class ZoneRegistry
         {
             var stripped = TierPrefixRegex().Replace(piece, "");
             if (stripped != piece && stripped.Length >= 3) pieces.Add(stripped);
+        }
+
+        // Real OCR errors in the tier/count prefix don't always match
+        // TierPrefixRegex's exact patterns — a misread roman numeral ("VII"
+        // as "VIR"), or a stray space splitting a number ("6-15" as
+        // "6-1 5") — but the zone name itself is usually read cleanly.
+        // Trying every whitespace-token suffix gives the real name a shot on
+        // its own regardless of how garbled whatever precedes it is.
+        foreach (var piece in pieces.ToList())
+        {
+            var tokens = piece.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 1; i < tokens.Length; i++)
+            {
+                var suffix = string.Join(' ', tokens[i..]);
+                if (suffix.Length >= 3) pieces.Add(suffix);
+            }
         }
 
         string? bestName = null;

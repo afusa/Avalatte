@@ -24,13 +24,51 @@ public class CaptureTests
     }
 
     [Fact]
-    public void CropRectFraction_ProducesTheRequestedSize()
+    public void CropRectFraction_PadsOutwardByAFractionOfHeight()
     {
+        // The crop is padded outward beyond the requested rect (see
+        // CropRectFraction's doc comment) so a tightly hand-drawn calibration
+        // box doesn't clip the first/last character. Pad = max(3, 15% of the
+        // requested height), applied to all four sides.
         using var bmp = new Bitmap(1000, 800);
         using var frame = new Frame { Image = bmp, MonitorLeft = 0, MonitorTop = 0 };
         using var crop = Capture.CropRectFraction(frame, new[] { 0.1, 0.1, 0.2, 0.1 });
-        Assert.Equal(200, crop.Width);
-        Assert.Equal(80, crop.Height);
+        // Requested rect: 200x80 at (100, 80). Pad = round(80 * 0.15) = 12.
+        Assert.Equal(200 + 2 * 12, crop.Width);
+        Assert.Equal(80 + 2 * 12, crop.Height);
+    }
+
+    [Fact]
+    public void CropRectFraction_ClampsPaddingToFrameBounds()
+    {
+        using var bmp = new Bitmap(1000, 800);
+        using var frame = new Frame { Image = bmp, MonitorLeft = 0, MonitorTop = 0 };
+        // A rect flush against the frame edge must not pad past it.
+        using var crop = Capture.CropRectFraction(frame, new[] { 0.0, 0.0, 0.2, 0.1 });
+        Assert.True(crop.Width <= 1000);
+        Assert.True(crop.Height <= 800);
+    }
+
+    [Fact]
+    public void NarrowRectFraction_ExcludesOnlyTheTrailingClock()
+    {
+        // startFraction=0 keeps the left edge in place: y/height and the
+        // left edge stay put, only the right edge moves in.
+        var narrowed = Capture.NarrowRectFraction(new[] { 0.5, 0.2, 0.4, 0.1 }, 0, 0.75);
+        var expected = new[] { 0.5, 0.2, 0.3, 0.1 };
+        for (var i = 0; i < expected.Length; i++) Assert.Equal(expected[i], narrowed[i], precision: 10);
+    }
+
+    [Fact]
+    public void NarrowRectFraction_ExcludesBothTheLeadingClusterAndTheClock()
+    {
+        // A non-zero startFraction also trims the leading tier/icon/count
+        // cluster (see AgentConfig.MapTitleNameStartFraction) — the left
+        // edge moves in by startFraction of the original width, and the
+        // resulting width spans only the [start, end] slice.
+        var narrowed = Capture.NarrowRectFraction(new[] { 0.5, 0.2, 0.4, 0.1 }, 0.1, 0.75);
+        var expected = new[] { 0.5 + 0.4 * 0.1, 0.2, 0.4 * 0.65, 0.1 };
+        for (var i = 0; i < expected.Length; i++) Assert.Equal(expected[i], narrowed[i], precision: 10);
     }
 
     [Fact]

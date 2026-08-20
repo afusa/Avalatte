@@ -70,6 +70,35 @@ public class ZonesTests
     }
 
     [Fact]
+    public void Match_RecoversNameWhenPrefixIsGarbledBeyondTheTierRegex()
+    {
+        // Real report: OCR misread "6-15 VII" as "6-1 5 VIR" — a stray
+        // space split the range's second number, and "VII" came out as
+        // "VIR" — neither of which TierPrefixRegex's exact patterns
+        // anticipate, so the prefix never strips. The zone name itself
+        // ("Wetgrave Marsh") was read perfectly; suffix-trimming should
+        // still find it regardless of what garbage precedes it.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Wetgrave Marsh", Type = "OPENPVP_BLACK_7" },
+        });
+        Assert.Equal("Wetgrave Marsh", registry.Match("6-1 5 VIR Wetgrave Marsh")?.Name);
+    }
+
+    [Fact]
+    public void Match_StripsTierPrefixWithStrayOcrLetter()
+    {
+        // Real report: OCR occasionally glues a stray letter onto the tier
+        // icon ("IV" read as "IVY"), which used to break the tier-prefix \b
+        // check and leave the whole blob too far from the name to fuzzy-match.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Oebos-Ixakaum", Type = "TUNNEL_LOW" },
+        });
+        Assert.Equal("Oebos-Ixakaum", registry.Match("IVY Oebos-lxakaum")?.Name);
+    }
+
+    [Fact]
     public void AmbiguousMatchIsRefused()
     {
         // Real Roads names often differ by one syllable; a mangled read that

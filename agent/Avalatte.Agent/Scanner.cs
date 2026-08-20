@@ -156,23 +156,34 @@ public sealed class Scanner
         Status.FramesScanned++;
 
         // 1. Current zone from the map-title region (only trust confident matches).
-        using (var titleCrop = Capture.CropRectFraction(frame, Config.MapTitleRect))
+        var nameRect = Capture.NarrowRectFraction(Config.MapTitleRect, Config.MapTitleNameStartFraction, Config.MapTitleNameWidthFraction);
+        using (var titleCrop = Capture.CropRectFraction(frame, nameRect))
         {
-            foreach (var line in await _ocr.LinesAsync(titleCrop))
+            var titleLines = await _ocr.LinesAsync(titleCrop);
+            Zone? matched = null;
+            foreach (var line in titleLines)
             {
                 // A wide-enough title box can also catch a trailing clock
                 // ("IV Hurites-Ouaylos   17:51") next to the zone name —
                 // Registry.Match already strips a leading tier numeral, but
                 // needs the same treatment ParseTooltip gives destination
                 // candidates for trailing decoration like this.
-                var zone = Registry.Match(line, Config.ZoneMatchCutoff)
+                matched = Registry.Match(line, Config.ZoneMatchCutoff)
                     ?? Registry.Match(Parsing.StripTime(line), Config.ZoneMatchCutoff);
-                if (zone is null) continue;
-                if (zone.Name != Status.CurrentZone)
-                    await Sync.PushPresenceAsync(zone.Name);
-                Status.CurrentZone = zone.Name;
+                if (matched is not null) break;
+            }
+
+            // Unlike the tooltip crop below, this fires on every read
+            // (match or not) — a failed title-crop match otherwise leaves
+            // no trace at all of what the OCR actually saw.
+            if (Config.Debug) SaveTitleDebug(titleCrop, titleLines, matched);
+
+            if (matched is not null)
+            {
+                if (matched.Name != Status.CurrentZone)
+                    await Sync.PushPresenceAsync(matched.Name);
+                Status.CurrentZone = matched.Name;
                 Status.CurrentZoneSeenAt = DateTimeOffset.UtcNow;
-                break;
             }
         }
 
@@ -231,6 +242,22 @@ public sealed class Scanner
         LogCapture(
             Sync.LastPushSucceeded ? "sent" : "failed",
             $"{Status.CurrentZone} → {reading.Destination.Name} ({reading.TimeLeft})");
+    }
+
+    /// <summary>Dump the map-title crop plus what the OCR/matcher made of it,
+    /// so a missed or wrong zone-name read can be traced to the actual
+    /// pixels and text it came from instead of guessing blind.</summary>
+    private void SaveTitleDebug(Bitmap crop, List<string> lines, Zone? matched)
+    {
+        Directory.CreateDirectory(AgentConfig.DebugDir);
+        var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff");
+        crop.Save(Path.Combine(AgentConfig.DebugDir, $"title-{stamp}.png"), ImageFormat.Png);
+
+        var report = new List<string> { "OCR lines:" };
+        for (var i = 0; i < lines.Count; i++) report.Add($"  [{i}] \"{lines[i]}\"");
+        report.Add("");
+        report.Add(matched is null ? "matched zone: NONE" : $"matched zone: {matched.Name}");
+        File.WriteAllText(Path.Combine(AgentConfig.DebugDir, $"title-{stamp}.txt"), string.Join("\n", report));
     }
 
     /// <summary>Dump the crop plus every timer the OCR saw, so a reading (or a

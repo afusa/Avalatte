@@ -36,6 +36,23 @@ public sealed class AgentConfig
     // client's map_title_rect. Set via the local page's Calibrate flow.
     public double[] MapTitleRect { get; set; } = { 0.35, 0.02, 0.30, 0.06 };
 
+    // The map-title HUD widget reads, left to right: an optional player
+    // count/range (open-world zones only — Roads zones show none), a tier
+    // numeral, a color icon, the zone name, then a trailing clock. The clock
+    // is always present and right-anchored, so MapTitleNameWidthFraction (the
+    // fraction of the box's width, from the left, where the clock begins)
+    // can safely exclude it outright. The leading cluster isn't as reliable —
+    // its width swings with the player-count's digit count and whether it's
+    // present at all — so MapTitleNameStartFraction is deliberately
+    // conservative (sized to the narrowest real case: tier+icon with no
+    // count) rather than tuned to the widest one, to avoid ever clipping into
+    // the name itself. Both are cropped away before OCR instead of relying
+    // solely on text-level stripping (Zones.TierPrefixRegex,
+    // Parsing.StripTime) after the fact. Not currently user-adjustable from
+    // the UI — hand-edit if a capture shows either boundary is off.
+    public double MapTitleNameStartFraction { get; set; } = 0.10;
+    public double MapTitleNameWidthFraction { get; set; } = 0.78;
+
     public int ZoneMatchCutoff { get; set; } = 82;
     public bool Debug { get; set; } = false;
 

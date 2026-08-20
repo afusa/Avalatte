@@ -217,6 +217,15 @@ input::placeholder { color: var(--text-faint); }
 
 /* --- crop / calibrate --- */
 
+/* .card's overflow:hidden (for rounded corners) combines badly with .page's
+   flex min-height:0 (needed for the Map tab to fill available height): on a
+   short window, .page gets clamped shorter than this card's real content,
+   and .card then clips the excess instead of the page scrolling to it — the
+   Save/Cancel buttons and part of the image silently vanish. This screen has
+   no top accent bar (nothing relies on the corner-clipping), so it's safe to
+   opt out and let the overflow reach body's scroll container instead. */
+#screen-crop { overflow: visible; }
+
 .crop-header {
   display: flex; align-items: center; gap: 12px; padding: 20px 22px 14px;
   border-bottom: 1px solid #241e18;
@@ -226,15 +235,48 @@ input::placeholder { color: var(--text-faint); }
   font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--text-dim);
   border: 1px solid #2f2820; border-radius: 6px; padding: 4px 8px; white-space: nowrap;
 }
-.roi-wrap {
-  position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
-  background: repeating-linear-gradient(135deg, #1b1712, #1b1712 9px, #1f1a15 9px, #1f1a15 18px);
-  min-height: 200px; display: flex; align-items: center; justify-content: center;
+.zoom-controls { display: flex; align-items: center; gap: 4px; }
+.zoom-controls .btn {
+  height: 26px; width: 26px; padding: 0; border-radius: 6px; font-size: 15px; line-height: 1;
 }
-.roi-wrap img { display: block; max-width: 100%; }
+/* Fixed-size scroll viewport (not "grow to fit content") so zooming past
+   100% has somewhere to overflow into — panning is the native scrollbar,
+   the box stays visually pinned to its image region via JS re-positioning
+   on every zoom/drag (see renderBox() in app.js). */
+.roi-wrap {
+  position: relative; border-radius: 10px; overflow: auto; border: 1px solid var(--border);
+  background: repeating-linear-gradient(135deg, #1b1712, #1b1712 9px, #1f1a15 9px, #1f1a15 18px);
+  height: 300px;
+}
+.roi-wrap img { display: block; max-width: none; }
 #roi-box {
   position: absolute; border: 1.5px solid var(--gold-bright); border-radius: 4px;
-  background: rgba(230, 201, 139, .1); pointer-events: none; display: none;
+  background: rgba(230, 201, 139, .1); pointer-events: auto; cursor: move; display: none;
+}
+/* Marks the widget's trailing-clock slot: spans from the name/time split to
+   the box's right edge, positioned as a % of #roi-box (its own left is set
+   in JS from AgentConfig.MapTitleNameWidthFraction) so it scales with drag. */
+#roi-split {
+  position: absolute; top: 0; bottom: 0; right: 0;
+  border-left: 1.5px dashed rgba(255, 255, 255, .7);
+  background: repeating-linear-gradient(135deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .35) 4px, transparent 4px, transparent 8px);
+}
+/* Marks the widget's leading tier/icon/player-count slot: spans from the
+   box's left edge to the name start (its own width is set in JS from
+   AgentConfig.MapTitleNameStartFraction). Same treatment as #roi-split. */
+#roi-split-left {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  border-right: 1.5px dashed rgba(255, 255, 255, .7);
+  background: repeating-linear-gradient(135deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .35) 4px, transparent 4px, transparent 8px);
+}
+/* Resize grip: drag to scale the box (ratio-locked — see refRatio in
+   app.js), anchored on the box's top-left corner. Sits at the right-middle
+   edge, half in/half out so it's easy to grab without covering the clock
+   marker underneath. */
+#roi-handle {
+  position: absolute; top: 50%; right: -6px; width: 12px; height: 12px;
+  margin-top: -6px; border-radius: 50%; cursor: ew-resize;
+  background: var(--gold-bright); border: 1.5px solid var(--bg-inset);
 }
 .test-read {
   display: flex; align-items: center; gap: 10px; padding: 11px 13px; border-radius: 10px;
