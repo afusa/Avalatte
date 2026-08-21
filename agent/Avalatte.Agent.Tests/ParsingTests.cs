@@ -231,4 +231,62 @@ public class ParsingTests
         // City zones are not portal destinations either.
         Assert.Null(Parsing.ParseTooltip(new[] { "Fort Sterling", "1h 10m" }, Registry));
     }
+
+    [Fact]
+    public void ExtractMapTitleName_BlueYellowRedZoneLayout() =>
+        Assert.Equal("Birchcopse", Parsing.ExtractMapTitleName("37 IV Birchcopse 12:50"));
+
+    [Fact]
+    public void ExtractMapTitleName_BlackZoneRangeLayout() =>
+        Assert.Equal("Hightree Steep", Parsing.ExtractMapTitleName("31-50 V Hightree Steep 12:43"));
+
+    [Fact]
+    public void ExtractMapTitleName_AvalonianZoneLayoutHasNoCount() =>
+        // No player count/range at all before the tier — the anchor still
+        // finds the right split without needing to know that in advance.
+        Assert.Equal("Fynes-Unavtum", Parsing.ExtractMapTitleName("VI Fynes-Unavtum 12:45"));
+
+    [Fact]
+    public void ExtractMapTitleName_WorksWithoutATrailingClock() =>
+        Assert.Equal("Fynes-Unavtum", Parsing.ExtractMapTitleName("VI Fynes-Unavtum"));
+
+    [Fact]
+    public void ExtractMapTitleName_ReturnsNullWhenNoTierWordIsFound() =>
+        Assert.Null(Parsing.ExtractMapTitleName("random ui text"));
+
+    [Fact]
+    public void MatchMapTitleLine_HandlesAllThreeLayoutsOnTheSameRegistry()
+    {
+        // The 3 known map-title bar layouts: blue/yellow/red zones show a
+        // player count, black zones show a range, Avalonian zones show
+        // neither — all before the same tier+icon+name+clock shape, with the
+        // leading cluster's on-screen width varying by layout. Anchoring on
+        // the tier word resolves all three the same way a fixed pixel crop
+        // boundary couldn't.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Birchcopse", Type = "OPENPVP" },
+            new Zone { Name = "Hightree Steep", Type = "OPENPVP_BLACK_5" },
+            new Zone { Name = "Fynes-Unavtum", Type = "TUNNEL_HIGH" },
+        });
+
+        Assert.Equal("Birchcopse", Parsing.MatchMapTitleLine(registry, "37 IV Birchcopse 12:50", 82)?.Name);
+        Assert.Equal("Hightree Steep", Parsing.MatchMapTitleLine(registry, "31-50 V Hightree Steep 12:43", 82)?.Name);
+        Assert.Equal("Fynes-Unavtum", Parsing.MatchMapTitleLine(registry, "VI Fynes-Unavtum 12:45", 82)?.Name);
+    }
+
+    [Fact]
+    public void MatchMapTitleLine_FallsBackWhenTierWordIsntIsolated()
+    {
+        // Real report: OCR misread "6-15 VII" as "6-1 5 VIR" — a stray space
+        // split the range and mangled the numeral, so it's no longer an
+        // isolated tier word and ExtractMapTitleName can't anchor on it.
+        // MatchMapTitleLine still recovers the name via the whole-line
+        // fuzzy-match fallback (Zones.TierPrefixRegex's suffix-trimming).
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Wetgrave Marsh", Type = "OPENPVP_BLACK_7" },
+        });
+        Assert.Equal("Wetgrave Marsh", Parsing.MatchMapTitleLine(registry, "6-1 5 VIR Wetgrave Marsh", 82)?.Name);
+    }
 }

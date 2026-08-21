@@ -156,20 +156,13 @@ public sealed class Scanner
         Status.FramesScanned++;
 
         // 1. Current zone from the map-title region (only trust confident matches).
-        var nameRect = Capture.NarrowRectFraction(Config.MapTitleRect, Config.MapTitleNameStartFraction, Config.MapTitleNameWidthFraction);
-        using (var titleCrop = Capture.CropRectFraction(frame, nameRect))
+        using (var titleCrop = Capture.CropRectFraction(frame, Config.MapTitleRect))
         {
             var titleLines = await _ocr.LinesAsync(titleCrop);
             Zone? matched = null;
             foreach (var line in titleLines)
             {
-                // A wide-enough title box can also catch a trailing clock
-                // ("IV Hurites-Ouaylos   17:51") next to the zone name —
-                // Registry.Match already strips a leading tier numeral, but
-                // needs the same treatment ParseTooltip gives destination
-                // candidates for trailing decoration like this.
-                matched = Registry.Match(line, Config.ZoneMatchCutoff)
-                    ?? Registry.Match(Parsing.StripTime(line), Config.ZoneMatchCutoff);
+                matched = Parsing.MatchMapTitleLine(Registry, line, Config.ZoneMatchCutoff);
                 if (matched is not null) break;
             }
 

@@ -271,9 +271,6 @@ el('countdown-cancel').addEventListener('click', () => {
 // needs to touch roiFrac itself.
 let roiFrac = null;
 
-let nameStartFraction = 0.10;
-let nameWidthFraction = 0.78;
-
 const wrap = el('roi-wrap');
 const box = el('roi-box');
 const img = el('calibrate-img');
@@ -351,20 +348,20 @@ async function captureFrame() {
   showScreen('crop');
   el('calibrate-status').textContent = t('capturing');
   el('test-read').hidden = true;
+  el('calibrate-warning').hidden = true;
   roiFrac = null;
   el('roi-box').style.display = 'none';
   el('calibrate-save').disabled = true;
   el('calibrate-cancel').textContent = t('cancel'); // reset from a prior "Done" until this capture is saved
 
   const resp = await api('/api/calibrate/frame');
+  const fallbackUsed = resp.headers.get('X-Capture-Fallback') === 'true';
+  el('calibrate-warning').hidden = !fallbackUsed;
+  if (fallbackUsed) el('calibrate-warning').textContent = t('window_not_found_warning');
   const blob = await resp.blob();
   img.onload = () => {
     el('crop-dims').textContent = `${img.naturalWidth} × ${img.naturalHeight}`;
     const rect = lastStatus?.mapTitleRect ?? [0.35, 0.02, 0.30, 0.06];
-    nameStartFraction = lastStatus?.mapTitleNameStartFraction ?? nameStartFraction;
-    nameWidthFraction = lastStatus?.mapTitleNameWidthFraction ?? nameWidthFraction;
-    el('roi-split').style.left = `${nameWidthFraction * 100}%`;
-    el('roi-split-left').style.width = `${nameStartFraction * 100}%`;
 
     baseWidth = wrap.clientWidth;
     zoom = 1;

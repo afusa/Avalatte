@@ -139,8 +139,6 @@ void RunAgent()
             scanner.Status.FramesScanned,
             sync.LastPushSucceeded,
             config.MapTitleRect,
-            config.MapTitleNameStartFraction,
-            config.MapTitleNameWidthFraction,
             scanner.Status.RecentCaptures,
             scanner.Status.Errors,
             updateChecker.Available,
@@ -211,14 +209,25 @@ void RunAgent()
     // Grabs whatever the scanner itself would grab (window if configured,
     // otherwise the configured monitor) — same frame the real scan pipeline
     // sees, so Calibrate lines up with what capture actually reads.
-    Avalatte.Agent.Frame GrabCurrentFrame() =>
-        !string.IsNullOrEmpty(config.WindowTitle)
-            ? Capture.GrabWindow(config.WindowTitle) ?? Capture.GrabMonitor(config.Monitor)
-            : Capture.GrabMonitor(config.Monitor);
-
-    app.MapGet("/api/calibrate/frame", () =>
+    // `fallbackUsed` is true when a window title was configured but not
+    // found, so this is a raw monitor grab standing in for it — the caller
+    // has no way to tell that apart from a genuine window capture just by
+    // looking at the image (it might show something else's monitor entirely,
+    // e.g. a browser on a different display), so it's surfaced separately.
+    (Avalatte.Agent.Frame frame, bool fallbackUsed) GrabCurrentFrame()
     {
-        using var frame = GrabCurrentFrame();
+        if (string.IsNullOrEmpty(config.WindowTitle))
+            return (Capture.GrabMonitor(config.Monitor), false);
+
+        var found = Capture.GrabWindow(config.WindowTitle);
+        return found is not null ? (found, false) : (Capture.GrabMonitor(config.Monitor), true);
+    }
+
+    app.MapGet("/api/calibrate/frame", (HttpContext ctx) =>
+    {
+        var (frame, fallbackUsed) = GrabCurrentFrame();
+        using var frameHandle = frame;
+        ctx.Response.Headers["X-Capture-Fallback"] = fallbackUsed ? "true" : "false";
         using var ms = new MemoryStream();
         frame.Image.Save(ms, ImageFormat.Png);
         return Results.File(ms.ToArray(), "image/png");
@@ -229,12 +238,14 @@ void RunAgent()
         config.MapTitleRect = new[] { rect.X, rect.Y, rect.W, rect.H };
         config.Save();
 
-        using var frame = GrabCurrentFrame();
-        var nameRect = Capture.NarrowRectFraction(config.MapTitleRect, config.MapTitleNameStartFraction, config.MapTitleNameWidthFraction);
-        using var crop = Capture.CropRectFraction(frame, nameRect);
+        var (frame, _) = GrabCurrentFrame();
+        using var frameHandle = frame;
+        using var crop = Capture.CropRectFraction(frame, config.MapTitleRect);
         var lines = await ocr.LinesAsync(crop);
+        // Same matching Scanner.ScanOnceAsync uses so this preview reflects
+        // what a real scan would actually read.
         var matched = lines
-            .Select(l => registry.Match(l, config.ZoneMatchCutoff))
+            .Select(l => Parsing.MatchMapTitleLine(registry, l, config.ZoneMatchCutoff))
             .FirstOrDefault(z => z is not null);
 
         return Results.Json(new CalibrateResult(lines, matched?.Name), AgentJsonContext.Default.CalibrateResult);

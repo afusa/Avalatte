@@ -4,6 +4,12 @@
     {
       "name": "avalatte-server",
       "url": "http://127.0.0.1:8420"
+    },
+    {
+      "name": "avalatte-agent",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "agent/Avalatte.Agent/Avalatte.Agent.csproj"],
+      "port": 8422
     }
   ]
 }

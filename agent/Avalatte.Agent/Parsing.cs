@@ -114,6 +114,50 @@ public static partial class Parsing
     // ages out quickly rather than lingering on the map.
     public static readonly TimeSpan PermanentExitTtl = TimeSpan.FromHours(12);
 
+    // The map-title bar's tier numeral as an isolated OCR word/token (not a
+    // substring match — see ExtractMapTitleName). The optional trailing
+    // [A-Z]? absorbs a stray letter OCR sometimes glues onto the tier icon
+    // ("IV" read as "IVY"), same as Zones.TierPrefixRegex.
+    [GeneratedRegex(@"^(?:VIII|VII|VI|IV|III|II|I|V)[A-Z]?$", RegexOptions.IgnoreCase)]
+    private static partial Regex TierWordRegex();
+
+    // The trailing HUD clock ("12:50") as an isolated OCR word/token.
+    [GeneratedRegex(@"^\d{1,2}:\d{2}$")]
+    private static partial Regex ClockWordRegex();
+
+    /// <summary>Extract just the zone name from a map-title bar OCR line, by
+    /// anchoring on the tier roman numeral rather than assuming a fixed pixel
+    /// position. The bar's leading cluster (population count, a range, or
+    /// nothing at all for Roads zones) varies in on-screen width by zone
+    /// type, so no single pixel boundary can separate it from the name
+    /// across every layout — but the numeral is always recognized as its own
+    /// word regardless of what precedes it, so splitting on it there adapts
+    /// automatically. Returns null if no tier word is found (caller should
+    /// fall back to fuzzy-matching the whole line instead — this can't
+    /// distinguish "OCR didn't see a numeral" from "there wasn't one").</summary>
+    public static string? ExtractMapTitleName(string line)
+    {
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tierIdx = Array.FindIndex(words, TierWordRegex().IsMatch);
+        if (tierIdx < 0) return null;
+
+        var nameWords = words.Skip(tierIdx + 1).TakeWhile(w => !ClockWordRegex().IsMatch(w));
+        var name = string.Join(' ', nameWords).Trim();
+        return name.Length >= 3 ? name : null;
+    }
+
+    /// <summary>Match a map-title bar OCR line to a zone: prefer the
+    /// tier-anchored name (handles all 3 known layouts uniformly), falling
+    /// back to fuzzy-matching the whole line — with and without the trailing
+    /// clock stripped — when the anchor isn't found.</summary>
+    public static Zone? MatchMapTitleLine(ZoneRegistry registry, string line, int cutoff)
+    {
+        var name = ExtractMapTitleName(line);
+        return (name is not null ? registry.Match(name, cutoff) : null)
+            ?? registry.Match(line, cutoff)
+            ?? registry.Match(StripTime(line), cutoff);
+    }
+
     public sealed record TooltipReading(Zone Destination, TimeSpan TimeLeft);
 
     /// <summary>Parse OCR lines from a screen crop into a (destination, time-left)

@@ -240,13 +240,16 @@ input::placeholder { color: var(--text-faint); }
   height: 26px; width: 26px; padding: 0; border-radius: 6px; font-size: 15px; line-height: 1;
 }
 .crop-example {
-  display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
-  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-panel);
+  display: flex; align-items: center; gap: 16px; margin: 0 0 14px; flex-wrap: wrap;
+  padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-panel);
 }
+/* Native asset is 224x180 — sized well below that so it stays crisp rather
+   than upscaled/blurry; still much larger than the old 64px thumbnail, which
+   was too small to make out the tier numeral or icon in the reference shot. */
 .crop-example img {
-  height: 64px; width: auto; border-radius: 6px; border: 1px solid var(--border); display: block; flex-shrink: 0;
+  height: 140px; width: auto; border-radius: 8px; border: 1px solid var(--border); display: block; flex-shrink: 0;
 }
-.crop-example p { margin: 0; }
+.crop-example p { margin: 0; flex: 1; min-width: 200px; }
 /* Fixed-size scroll viewport (not "grow to fit content") so zooming past
    100% has somewhere to overflow into — panning is the native scrollbar,
    the box stays visually pinned to its image region via JS re-positioning
@@ -266,22 +269,6 @@ input::placeholder { color: var(--text-faint); }
   position: absolute; border: 1.5px solid var(--gold-bright); border-radius: 4px;
   background: rgba(230, 201, 139, .1); pointer-events: auto; cursor: move; display: none;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, .65);
-}
-/* Marks the widget's trailing-clock slot: spans from the name/time split to
-   the box's right edge, positioned as a % of #roi-box (its own left is set
-   in JS from AgentConfig.MapTitleNameWidthFraction) so it scales with drag. */
-#roi-split {
-  position: absolute; top: 0; bottom: 0; right: 0;
-  border-left: 1.5px dashed rgba(255, 255, 255, .7);
-  background: repeating-linear-gradient(135deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .35) 4px, transparent 4px, transparent 8px);
-}
-/* Marks the widget's leading tier/icon/player-count slot: spans from the
-   box's left edge to the name start (its own width is set in JS from
-   AgentConfig.MapTitleNameStartFraction). Same treatment as #roi-split. */
-#roi-split-left {
-  position: absolute; top: 0; bottom: 0; left: 0;
-  border-right: 1.5px dashed rgba(255, 255, 255, .7);
-  background: repeating-linear-gradient(135deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .35) 4px, transparent 4px, transparent 8px);
 }
 /* Resize grip: drag to independently scale the box's width and height,
    anchored on the box's top-left corner. Sits at the bottom-right corner,

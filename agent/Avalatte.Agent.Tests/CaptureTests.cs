@@ -50,28 +50,6 @@ public class CaptureTests
     }
 
     [Fact]
-    public void NarrowRectFraction_ExcludesOnlyTheTrailingClock()
-    {
-        // startFraction=0 keeps the left edge in place: y/height and the
-        // left edge stay put, only the right edge moves in.
-        var narrowed = Capture.NarrowRectFraction(new[] { 0.5, 0.2, 0.4, 0.1 }, 0, 0.75);
-        var expected = new[] { 0.5, 0.2, 0.3, 0.1 };
-        for (var i = 0; i < expected.Length; i++) Assert.Equal(expected[i], narrowed[i], precision: 10);
-    }
-
-    [Fact]
-    public void NarrowRectFraction_ExcludesBothTheLeadingClusterAndTheClock()
-    {
-        // A non-zero startFraction also trims the leading tier/icon/count
-        // cluster (see AgentConfig.MapTitleNameStartFraction) — the left
-        // edge moves in by startFraction of the original width, and the
-        // resulting width spans only the [start, end] slice.
-        var narrowed = Capture.NarrowRectFraction(new[] { 0.5, 0.2, 0.4, 0.1 }, 0.1, 0.75);
-        var expected = new[] { 0.5 + 0.4 * 0.1, 0.2, 0.4 * 0.65, 0.1 };
-        for (var i = 0; i < expected.Length; i++) Assert.Equal(expected[i], narrowed[i], precision: 10);
-    }
-
-    [Fact]
     public void CropAroundCursor_ReturnsNullWhenCursorOffFrame()
     {
         using var bmp = new Bitmap(100, 100);
