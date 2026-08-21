@@ -222,6 +222,7 @@ main { flex: 1; display: flex; min-height: 0; position: relative; }
 .rail-btn.accent { border-color: var(--accent-border); background: var(--accent-bg); color: var(--accent-strong); }
 .rail-btn.accent:hover { background: #38291a; }
 .rail-btn.toggle.on { border-color: var(--accent-border); background: var(--accent-bg); color: var(--accent-strong); }
+.rail-btn.flash { border-color: var(--accent-border); background: var(--accent-bg); color: var(--accent-strong); transition: none; }
 .rail-sep { width: 22px; height: 1px; background: var(--border); margin: 4px 0; }
 #rail-avatar {
   width: 30px; height: 30px; border-radius: 50%;

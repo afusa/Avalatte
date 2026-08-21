@@ -9,6 +9,7 @@ namespace Avalatte.Agent;
 // crosses a JSON boundary needs to be source-generated.
 
 internal record StatusResponse(
+    string AgentVersion,
     bool Running,
     string PlayerName,
     string Room,
@@ -26,7 +27,16 @@ internal record StatusResponse(
     List<string> Errors,
     bool UpdateAvailable,
     string? LatestVersion,
-    string? UpdateUrl);
+    string? UpdateUrl,
+    // In-app update: whether the release carries a matching downloadable exe
+    // (see UpdateChecker), and SelfUpdater's own download/apply state — all
+    // server-tracked, so the dashboard just reflects whatever this says
+    // rather than keeping its own copy of the state machine.
+    bool UpdateAssetAvailable,
+    bool UpdateDownloading,
+    bool UpdateReady,
+    string? UpdateError,
+    bool CaptureSounds);
 
 // One outcome per manual capture (hotkey press or "Capture Now" click) — the
 // agent never polls, so this is a short, meaningful log rather than noise.
@@ -34,6 +44,8 @@ internal record StatusResponse(
 public record CaptureLogEntry(string Time, string Label, string State);
 
 internal record PauseResponse(bool Running);
+
+internal record MuteSoundsResponse(bool CaptureSounds);
 
 internal record CalibrateResult(List<string> Lines, string? MatchedZone);
 
@@ -50,7 +62,13 @@ internal record ErrorResponse(string Error);
 // to match GitHub's API, independent of the local page's own camelCase.
 internal record GitHubRelease(
     [property: JsonPropertyName("tag_name")] string TagName,
-    [property: JsonPropertyName("html_url")] string HtmlUrl);
+    [property: JsonPropertyName("html_url")] string HtmlUrl,
+    List<GitHubReleaseAsset>? Assets);
+
+internal record GitHubReleaseAsset(
+    string Name,
+    [property: JsonPropertyName("browser_download_url")] string BrowserDownloadUrl,
+    long Size);
 
 // snake_case to match the Python sync server's existing REST contract
 // (server/main.py), independent of the local page's own camelCase.
@@ -73,6 +91,7 @@ internal record PresencePushPayload(
 [JsonSerializable(typeof(StatusResponse))]
 [JsonSerializable(typeof(CaptureLogEntry))]
 [JsonSerializable(typeof(PauseResponse))]
+[JsonSerializable(typeof(MuteSoundsResponse))]
 [JsonSerializable(typeof(CalibrateResult))]
 [JsonSerializable(typeof(CalibrateRect))]
 [JsonSerializable(typeof(ConnectionPushPayload))]
@@ -80,6 +99,7 @@ internal record PresencePushPayload(
 [JsonSerializable(typeof(ProfileUpdate))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(GitHubRelease))]
+[JsonSerializable(typeof(GitHubReleaseAsset))]
 internal partial class AgentJsonContext : JsonSerializerContext
 {
 }

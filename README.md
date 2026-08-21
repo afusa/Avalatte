@@ -101,6 +101,7 @@ plain JSON file, hand-edited:
 | `mapTitleRect` | screen region of the zone name (set by Calibrate) |
 | `zoneMatchCutoff` | fuzzy-match strictness 0–100 (default 82) |
 | `debug` | save each parsed tooltip crop + text to `debug/`, next to the exe |
+| `captureSounds` | play a system sound after every capture attempt — success vs. anything else (default `true`) — toggled via the speaker icon on the dashboard or the tray icon's right-click menu |
 | `zonesPath` | where the bundled zone list lives (default `data/zones.json`) |
 | `localPort` | port for the agent's own dashboard (default 8422) |
 
@@ -237,6 +238,10 @@ scouted*. Groups with no route between them are laid out as separate islands,
 packed side by side — useful for seeing a guildmate's corner of the Roads
 that hasn't joined up with yours yet.
 
+**Save as image** (the download-arrow icon in the tool rail) exports exactly
+the current view — pan, zoom, and whichever timer labels/zones are showing —
+as a PNG, ready to paste into Discord.
+
 ### Party
 
 The **Party** panel lists where everyone in the room currently is, with how
@@ -319,6 +324,17 @@ handing the folder to a guildmate.
 
 Windows only — the agent uses the built-in Windows OCR engine
 (`Windows.Media.Ocr`) directly.
+
+### Releasing
+
+The dashboard checks GitHub Releases on launch and shows a banner when a
+newer tag exists. Bump `<Version>` in `Avalatte.Agent.csproj` to match the git
+tag, then cut the release and **upload `publish/Avalatte.exe` as a release
+asset under that exact filename** — that's what lets the banner offer
+**Update now** and swap the running exe in place (download, rename the old
+one aside, move the new one in, relaunch). A release with no asset, or one
+uploaded under a different name, still shows the banner but falls back to a
+plain **Download update** link to the release page instead.
 
 ## Development
 

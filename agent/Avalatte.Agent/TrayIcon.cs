@@ -19,6 +19,7 @@ public sealed class TrayIcon
     private const uint WM_COMMAND = 0x0111;
     private const uint WM_TRAYICON = 0x8000 + 1; // WM_APP + 1, an app-defined callback message id
     private const uint MF_STRING = 0x0000;
+    private const uint MF_CHECKED = 0x0008;
     private const uint TPM_RIGHTBUTTON = 0x0002;
     private const uint NIM_ADD = 0x00000000;
     private const uint NIM_DELETE = 0x00000002;
@@ -29,23 +30,30 @@ public sealed class TrayIcon
 
     private const int ID_OPEN = 1001;
     private const int ID_EXIT = 1002;
+    private const int ID_TOGGLE_SOUNDS = 1003;
 
     private readonly string _tooltip;
     private readonly string? _iconPath;
     private readonly Action _onOpenDashboard;
     private readonly Action _onExit;
+    private readonly Func<bool> _isSoundsMuted;
+    private readonly Action _onToggleSounds;
 
     private Thread? _thread;
     private uint _threadId;
     private WndProcDelegate? _wndProc; // kept alive: native code holds a function pointer into this
     private readonly ManualResetEventSlim _ready = new(false);
 
-    public TrayIcon(string tooltip, Action onOpenDashboard, Action onExit, string? iconPath = null)
+    public TrayIcon(
+        string tooltip, Action onOpenDashboard, Action onExit, Func<bool> isSoundsMuted, Action onToggleSounds,
+        string? iconPath = null)
     {
         _tooltip = tooltip;
         _iconPath = iconPath;
         _onOpenDashboard = onOpenDashboard;
         _onExit = onExit;
+        _isSoundsMuted = isSoundsMuted;
+        _onToggleSounds = onToggleSounds;
     }
 
     /// <summary>Loads the given .ico file, falling back to the stock system
@@ -123,6 +131,7 @@ public sealed class TrayIcon
             case WM_COMMAND:
                 var id = wParam.ToInt32() & 0xFFFF;
                 if (id == ID_OPEN) _onOpenDashboard();
+                else if (id == ID_TOGGLE_SOUNDS) _onToggleSounds();
                 else if (id == ID_EXIT) _onExit();
                 return IntPtr.Zero;
 
@@ -136,6 +145,7 @@ public sealed class TrayIcon
         GetCursorPos(out var pt);
         var hMenu = CreatePopupMenu();
         AppendMenuW(hMenu, MF_STRING, (UIntPtr)ID_OPEN, "Open Dashboard");
+        AppendMenuW(hMenu, MF_STRING | (_isSoundsMuted() ? MF_CHECKED : 0), (UIntPtr)ID_TOGGLE_SOUNDS, "Mute Sounds");
         AppendMenuW(hMenu, MF_STRING, (UIntPtr)ID_EXIT, "Exit");
         // Both calls are documented Win32 requirements for a tray icon's
         // popup menu to dismiss correctly when the user clicks elsewhere.

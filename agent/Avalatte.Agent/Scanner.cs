@@ -296,5 +296,15 @@ public sealed class Scanner
         Status.RecentCaptures.Insert(0, new CaptureLogEntry(DateTimeOffset.Now.ToString("HH:mm"), label, state));
         if (Status.RecentCaptures.Count > MaxRecentCaptures)
             Status.RecentCaptures.RemoveAt(Status.RecentCaptures.Count - 1);
+
+        // Every LogCapture call corresponds to one deliberate capture attempt
+        // (hotkey or "Capture Now" — never a timer), so a sound here reads as
+        // direct feedback on that press: "sent" is the only real success,
+        // everything else (skipped for any reason, or a push failure) is not.
+        if (Config.CaptureSounds)
+        {
+            if (state == "sent") Sounds.PlaySuccess();
+            else Sounds.PlayFailure();
+        }
     }
 }

@@ -14,11 +14,27 @@ public sealed class UpdateChecker
 
     // Driven by the csproj's <Version> — bump that on every release (to
     // match the git tag) or this comparison stops meaning anything.
-    private static readonly Version CurrentVersion = typeof(UpdateChecker).Assembly.GetName().Version ?? new Version(0, 0, 0);
+    internal static readonly Version CurrentVersion = typeof(UpdateChecker).Assembly.GetName().Version ?? new Version(0, 0, 0);
+
+    // The SDK always pads AssemblyVersion to 4 parts (Revision defaults to 0
+    // rather than -1), but every tag/release/doc in this project is 3-part
+    // ("0.0.8") — this is what the dashboard shows next to the Avalatte
+    // title (see Program.cs's /api/status), so there's exactly one place
+    // this formatting lives.
+    internal static string CurrentVersionString => $"{CurrentVersion.Major}.{CurrentVersion.Minor}.{CurrentVersion.Build}";
+
+    // The exact filename whoever cuts a release is expected to upload as a
+    // release asset (matching AssemblyName in the csproj) — see "Building the
+    // agent" in the README. Only this exact name enables in-app update;
+    // anything else (a zip, a differently-named exe, an older release with no
+    // assets at all) just falls back to UpdateUrl, same as before this
+    // existed.
+    private const string ExeAssetName = "Avalatte.exe";
 
     public bool Available { get; private set; }
     public string? LatestVersion { get; private set; }
     public string? UpdateUrl { get; private set; }
+    public string? DownloadUrl { get; private set; }
 
     public async Task CheckAsync()
     {
@@ -39,6 +55,9 @@ public sealed class UpdateChecker
             Available = true;
             LatestVersion = tag;
             UpdateUrl = release.HtmlUrl;
+            DownloadUrl = release.Assets?
+                .FirstOrDefault(a => string.Equals(a.Name, ExeAssetName, StringComparison.OrdinalIgnoreCase))?
+                .BrowserDownloadUrl;
         }
         catch (Exception)
         {

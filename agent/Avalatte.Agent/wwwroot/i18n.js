@@ -55,6 +55,11 @@
 
       update_available: 'Version {version} is available.',
       update_download: 'Download update',
+      update_now: 'Update now',
+      update_downloading: 'Downloading…',
+      update_restart: 'Restart to update',
+      update_restarting: 'Restarting…',
+      update_retry: 'Update failed — retry',
       dismiss: 'Dismiss',
 
       agent_running: 'Agent running',
@@ -88,6 +93,8 @@
       manual_capture: 'Manual capture',
       manual_capture_text: 'Press the hotkey in-game, or use this button — same effect either way.',
       capture_now: 'Capture now',
+      mute_sounds_title: 'Mute capture sounds',
+      unmute_sounds_title: 'Unmute capture sounds',
 
       zone_crop: 'Zone-title crop',
       zone_crop_text: 'Redo this only if readings stop after a resolution or UI-scale change.',
@@ -164,6 +171,11 @@
 
       update_available: 'La version {version} est disponible.',
       update_download: 'Télécharger la mise à jour',
+      update_now: 'Mettre à jour',
+      update_downloading: 'Téléchargement…',
+      update_restart: 'Redémarrer pour mettre à jour',
+      update_restarting: 'Redémarrage…',
+      update_retry: 'Échec — réessayer',
       dismiss: 'Ignorer',
 
       agent_running: 'Agent actif',
@@ -197,6 +209,8 @@
       manual_capture: 'Capture manuelle',
       manual_capture_text: 'Appuie sur le raccourci en jeu, ou utilise ce bouton — même effet dans les deux cas.',
       capture_now: 'Capturer maintenant',
+      mute_sounds_title: 'Couper les sons de capture',
+      unmute_sounds_title: 'Réactiver les sons de capture',
 
       zone_crop: 'Cadrage du nom de zone',
       zone_crop_text: 'À refaire uniquement si les lectures s’arrêtent après un changement de résolution ou d’échelle d’interface.',

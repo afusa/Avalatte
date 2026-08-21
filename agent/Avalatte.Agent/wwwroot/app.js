@@ -6,6 +6,11 @@ async function api(path, options) {
   return resp;
 }
 
+// --- mute toggle icons ---
+
+const SOUND_ON_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 8a5 5 0 0 1 0 8"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>';
+const SOUND_MUTED_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>';
+
 function escapeHtml(s) {
   const div = document.createElement('div');
   div.textContent = s;
@@ -62,6 +67,7 @@ async function refreshStatus() {
   }
 
   el('hotkey-badge').textContent = status.captureHotkey || '—';
+  el('topbar-version').textContent = status.agentVersion ? `v${status.agentVersion}` : '';
 
   if (screen === 'dash') renderDash(status);
 }
@@ -71,11 +77,46 @@ async function refreshStatus() {
 let dismissedUpdateVersion = localStorage.getItem('avalatte:dismissedUpdate') || '';
 
 function renderDash(status) {
+  const muteBtn = el('mute-toggle');
+  const muted = !status.captureSounds;
+  muteBtn.innerHTML = muted ? SOUND_MUTED_ICON : SOUND_ON_ICON;
+  muteBtn.classList.toggle('muted', muted);
+  muteBtn.title = muted ? t('unmute_sounds_title') : t('mute_sounds_title');
+  muteBtn.setAttribute('aria-label', muteBtn.title);
+
   const updateBanner = el('update-banner');
   if (status.updateAvailable && status.latestVersion !== dismissedUpdateVersion) {
     updateBanner.hidden = false;
     el('update-banner-text').textContent = t('update_available', { version: status.latestVersion });
-    el('update-banner-link').href = status.updateUrl;
+
+    const actionBtn = el('update-banner-action');
+    const link = el('update-banner-link');
+
+    // In-app update needs a matching release asset (see UpdateChecker) —
+    // older/differently-packaged releases fall back to the plain link, same
+    // behavior this banner always had.
+    if (status.updateAssetAvailable) {
+      link.hidden = true;
+      actionBtn.hidden = false;
+      actionBtn.title = status.updateError || '';
+      if (status.updateReady) {
+        actionBtn.disabled = false;
+        actionBtn.textContent = t('update_restart');
+        actionBtn.onclick = applyUpdate;
+      } else if (status.updateDownloading) {
+        actionBtn.disabled = true;
+        actionBtn.textContent = t('update_downloading');
+        actionBtn.onclick = null;
+      } else {
+        actionBtn.disabled = false;
+        actionBtn.textContent = status.updateError ? t('update_retry') : t('update_now');
+        actionBtn.onclick = startUpdateDownload;
+      }
+    } else {
+      actionBtn.hidden = true;
+      link.hidden = false;
+      link.href = status.updateUrl;
+    }
   } else {
     updateBanner.hidden = true;
   }
@@ -179,6 +220,31 @@ el('update-banner-dismiss').addEventListener('click', () => {
   localStorage.setItem('avalatte:dismissedUpdate', dismissedUpdateVersion);
   el('update-banner').hidden = true;
 });
+
+// Both calls just kick off server-side work — the button's own label/disabled
+// state is entirely driven by the next /api/status poll (updateDownloading/
+// updateReady/updateError), not by anything tracked here.
+async function startUpdateDownload() {
+  el('update-banner-action').disabled = true;
+  try {
+    await api('/api/update/download', { method: 'POST' });
+  } catch {
+    // surfaced via status.updateError on the next poll
+  }
+  refreshStatus();
+}
+
+async function applyUpdate() {
+  const btn = el('update-banner-action');
+  btn.disabled = true;
+  btn.textContent = t('update_restarting');
+  try {
+    await api('/api/update/apply', { method: 'POST' });
+  } catch {
+    // The agent process is about to exit and relaunch either way — polling
+    // just goes quiet (see refreshStatus's catch) until the new one answers.
+  }
+}
 
 // --- language switcher ---
 
@@ -577,6 +643,19 @@ el('capture-now').addEventListener('click', async () => {
   btn.disabled = true;
   try {
     await api('/api/capture-now', { method: 'POST' });
+  } finally {
+    btn.disabled = false;
+    refreshStatus();
+  }
+});
+
+// --- mute sounds ---
+
+el('mute-toggle').addEventListener('click', async () => {
+  const btn = el('mute-toggle');
+  btn.disabled = true;
+  try {
+    await api('/api/mute-sounds', { method: 'POST' });
   } finally {
     btn.disabled = false;
     refreshStatus();

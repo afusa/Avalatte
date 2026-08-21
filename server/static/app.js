@@ -1,5 +1,6 @@
 import { GraphView } from './graph.js';
 import {
+  BG,
   CHEST_KINDS, chestLabel, CHEST_COLORS, CHEST_COLOR_KEY, chestIsBig,
   RESOURCE_COLORS, MAP_ZONE_COLORS, PRESENCE_STALE_MS, playerColor, fmtTd, fmtAge,
   typeLabel, zoneMapColor, edgeColor,
@@ -535,6 +536,42 @@ el('rail-timers').addEventListener('click', () => {
 el('rail-fit').addEventListener('click', () => graphView.resetView());
 el('zoom-in').addEventListener('click', () => graphView.zoomBy(1.25));
 el('zoom-out').addEventListener('click', () => graphView.zoomBy(1 / 1.25));
+
+// --- export as image ---
+//
+// Snapshots exactly the current view (pan/zoom, visible timers, whichever
+// zones are shown) onto an opaque copy of the canvas — the live canvas itself
+// stays transparent (the dotted grid behind it is a separate DOM layer), so a
+// straight toBlob() of it would drop straight to whatever background the
+// viewer's app/theme happens to have. Filling BG in first is what makes the
+// result look right pasted into Discord regardless of their theme.
+el('rail-export').addEventListener('click', () => {
+  const canvas = el('graph-canvas');
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+
+  out.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    a.href = url;
+    a.download = `avalatte-${state.room || 'map'}-${stamp}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, 'image/png');
+
+  const btn = el('rail-export');
+  btn.classList.add('flash');
+  setTimeout(() => btn.classList.remove('flash'), 400);
+});
 
 // --- zone detail slide panel ---
 

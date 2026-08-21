@@ -55,6 +55,7 @@ input::placeholder { color: var(--text-faint); }
 }
 .topbar-logo { width: 26px; height: 26px; object-fit: contain; flex: none; }
 .topbar-title { font-family: Spectral, serif; font-size: 16px; font-weight: 600; color: var(--text); letter-spacing: .01em; }
+.topbar-version { font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--text-faint); }
 .grow { flex: 1; }
 
 .page {
@@ -175,6 +176,12 @@ input::placeholder { color: var(--text-faint); }
 .btn {
   height: 40px; padding: 0 18px; border-radius: 10px; border: 1px solid #2f2820;
   background: #1d1814; color: #cbc0af; font-size: 13.5px; font-weight: 500; cursor: pointer;
+  /* A couple of `.btn`s are <a> tags (e.g. update-banner-link) rather than
+     <button> — anchors get none of a button's free UA-stylesheet centering
+     or underline reset, so both are set explicitly here rather than relying
+     on the element type. */
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none; white-space: nowrap;
 }
 .btn:hover { border-color: var(--border-strong); color: var(--text); }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -188,6 +195,14 @@ input::placeholder { color: var(--text-faint); }
 .btn-plain:hover { color: #cbc0af; }
 .btn-amber { border-color: var(--border-strong); background: #2a2117; color: var(--gold-bright); font-weight: 600; }
 .btn-amber:hover { background: #38291a; color: var(--gold-bright); }
+
+.icon-toggle-btn {
+  width: 40px; height: 40px; padding: 0; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid #2f2820; border-radius: 10px; background: #1d1814; color: var(--text-faint); cursor: pointer;
+}
+.icon-toggle-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.icon-toggle-btn.muted { color: var(--gold-bright); border-color: var(--border-strong); background: #2a2117; }
 
 /* --- setup steps --- */
 

@@ -94,12 +94,24 @@ void RunAgent()
 
     var updateChecker = new UpdateChecker();
     _ = updateChecker.CheckAsync();
+    var selfUpdater = new SelfUpdater();
+
+    // Shared by the dashboard's mute button and the tray icon's menu item —
+    // both just flip the one persisted setting Scanner.LogCapture reads.
+    bool ToggleCaptureSounds()
+    {
+        config.CaptureSounds = !config.CaptureSounds;
+        config.Save();
+        return config.CaptureSounds;
+    }
 
     var tray = new TrayIcon(
         string.IsNullOrEmpty(config.PlayerName) ? "Avalatte" : $"Avalatte — {config.PlayerName}",
         onOpenDashboard: OpenDashboard,
         onExit: () => app.Lifetime.StopApplication(),
-        iconPath: Path.Combine(AppContext.BaseDirectory, "wwwroot", "favicon.ico"));
+        iconPath: Path.Combine(AppContext.BaseDirectory, "wwwroot", "favicon.ico"),
+        isSoundsMuted: () => !config.CaptureSounds,
+        onToggleSounds: () => ToggleCaptureSounds());
     tray.Start();
 
     app.Lifetime.ApplicationStopping.Register(() =>
@@ -126,6 +138,7 @@ void RunAgent()
 
     app.MapGet("/api/status", () => Results.Json(
         new StatusResponse(
+            UpdateChecker.CurrentVersionString,
             scanner.Status.Running,
             config.PlayerName,
             config.Room,
@@ -143,7 +156,12 @@ void RunAgent()
             scanner.Status.Errors,
             updateChecker.Available,
             updateChecker.LatestVersion,
-            updateChecker.UpdateUrl),
+            updateChecker.UpdateUrl,
+            updateChecker.DownloadUrl is not null,
+            selfUpdater.Downloading,
+            selfUpdater.ReadyToApply,
+            selfUpdater.Error,
+            config.CaptureSounds),
         AgentJsonContext.Default.StatusResponse));
 
     // Toggles the same Start/Stop the tray icon's Exit path already relies
@@ -154,6 +172,10 @@ void RunAgent()
         if (scanner.Status.Running) scanner.Stop(); else scanner.Start();
         return Results.Json(new PauseResponse(scanner.Status.Running), AgentJsonContext.Default.PauseResponse);
     });
+
+    // Same toggle the tray icon's menu item drives — see ToggleCaptureSounds above.
+    app.MapPost("/api/mute-sounds", () =>
+        Results.Json(new MuteSoundsResponse(ToggleCaptureSounds()), AgentJsonContext.Default.MuteSoundsResponse));
 
     // Same shape the sync server itself validates room names against
     // (server/main.py's ROOM_RE) — checked here too so a bad name fails
@@ -203,6 +225,40 @@ void RunAgent()
     app.MapPost("/api/capture-now", async () =>
     {
         await scanner.CaptureNowAsync();
+        return Results.Ok();
+    });
+
+    // Fire-and-forget, same spirit as UpdateChecker.CheckAsync above — the
+    // dashboard learns progress by polling /api/status (updateDownloading/
+    // updateReady/updateError), not from this response.
+    app.MapPost("/api/update/download", () =>
+    {
+        if (updateChecker.DownloadUrl is null)
+            return Results.Json(
+                new ErrorResponse("No downloadable build for this release."),
+                AgentJsonContext.Default.ErrorResponse,
+                statusCode: 400);
+        if (!selfUpdater.Downloading && !selfUpdater.ReadyToApply)
+            _ = selfUpdater.DownloadAsync(updateChecker.DownloadUrl);
+        return Results.Ok();
+    });
+
+    // Renames this exe aside, moves the downloaded one into its place, and
+    // relaunches — see SelfUpdater.ApplyAndRestart. The short delay lets this
+    // response actually reach the browser before the process exits.
+    app.MapPost("/api/update/apply", () =>
+    {
+        if (!selfUpdater.ReadyToApply)
+            return Results.Json(
+                new ErrorResponse("Update not downloaded yet."),
+                AgentJsonContext.Default.ErrorResponse,
+                statusCode: 400);
+        selfUpdater.ApplyAndRestart();
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(300);
+            app.Lifetime.StopApplication();
+        });
         return Results.Ok();
     });
 

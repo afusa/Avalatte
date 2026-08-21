@@ -45,6 +45,12 @@ public sealed class AgentConfig
     public int ZoneMatchCutoff { get; set; } = 82;
     public bool Debug { get; set; } = false;
 
+    // Plays a Windows system sound after every manual capture attempt (hotkey
+    // or "Capture Now") — success vs. anything else — so a reading's outcome
+    // is known without alt-tabbing to check the dashboard. Hand-edit-only,
+    // same tier as Debug above.
+    public bool CaptureSounds { get; set; } = true;
+
     public string ZonesPath { get; set; } = "data/zones.json";
     public int LocalPort { get; set; } = 8422;
 

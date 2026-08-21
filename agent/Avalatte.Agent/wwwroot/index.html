@@ -15,6 +15,7 @@
 <header class="topbar" id="topbar">
   <img src="/logo.png" alt="" class="topbar-logo">
   <div class="topbar-title">Avalatte</div>
+  <span class="topbar-version" id="topbar-version"></span>
   <div class="grow"></div>
   <div class="tab-bar" id="dash-tabs" hidden>
     <button class="tab-btn active" id="tab-btn-settings" data-tab="settings" data-i18n="tab_settings">Settings</button>
@@ -144,7 +145,8 @@
 
   <div class="update-banner" id="update-banner" hidden>
     <span class="update-banner-text" id="update-banner-text"></span>
-    <a id="update-banner-link" class="btn btn-primary" target="_blank" rel="noopener" data-i18n="update_download">Download update</a>
+    <button type="button" id="update-banner-action" class="btn btn-primary" hidden></button>
+    <a id="update-banner-link" class="btn btn-primary" target="_blank" rel="noopener" data-i18n="update_download" hidden>Download update</a>
     <button type="button" id="update-banner-dismiss" class="btn btn-plain" data-i18n="dismiss">Dismiss</button>
   </div>
 
@@ -202,6 +204,8 @@
         <div class="row" style="margin-top:auto">
           <button id="capture-now" class="btn btn-amber" data-i18n="capture_now">Capture now</button>
           <span class="key-badge" id="hotkey-badge">F9</span>
+          <span class="grow"></span>
+          <button id="mute-toggle" type="button" class="icon-toggle-btn"></button>
         </div>
       </div>
     </section>
