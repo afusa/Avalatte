@@ -84,6 +84,29 @@ def test_spots_are_ordered_by_marker_count():
     assert [s["name"] for s in merged[0]["resource_spots"]] == ["Wood", "Hide", "Ore"]
 
 
+def test_road_template_gets_map_template_and_positioned_markers():
+    zones = [{"name": "Coues-Exakrom", "type": "TUNNEL_ROYAL"}]
+    mapdata = [_mapdata_zone("Coues-Exakrom", ["Solo Chest", "Ore"])]
+    merged, _ = merge(zones, mapdata)
+    assert merged[0]["map_template"] == "TNL-999"
+    assert merged[0]["map_markers"] == [
+        {"kind": "chest_solo", "x": 0.0, "y": 0.0},
+        {"kind": "resource_ore", "x": 0.0, "y": 0.0},
+    ]
+
+
+def test_non_road_zone_gets_no_map_fields():
+    zones = [{"name": "Thetford", "type": "PLAYERCITY_SAFEAREA_01"}]
+    mapdata = [{
+        "_id": "0000",
+        "name": "Thetford",
+        "zoneInfo": {"markers": [{"name": "Solo Chest", "posX": 1.0, "posY": 2.0}], "resources": []},
+    }]
+    merged, _ = merge(zones, mapdata)
+    assert "map_template" not in merged[0]
+    assert "map_markers" not in merged[0]
+
+
 def test_resources_are_not_overwritten():
     # Resource data was verified identical between sources, so the merge must
     # only touch markers and leave everything else untouched.

@@ -140,6 +140,7 @@ input::placeholder { color: var(--text-faint); }
 .card-accent { height: 2px; }
 .accent-start { background: linear-gradient(90deg, var(--gold), #6b5734 60%, transparent); }
 .accent-mid { background: linear-gradient(90deg, var(--gold), var(--gold-deep) 85%, #6b5734); }
+.accent-end { background: linear-gradient(90deg, var(--gold), var(--gold-deep)); }
 .card-accented { border-color: var(--border-strong); }
 
 .card-body { padding: 22px 24px 24px; display: flex; flex-direction: column; gap: 16px; }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using Avalatte.Agent;
+using Microsoft.Extensions.FileProviders;
 
 // With no console window (OutputType=WinExe), an exception that would
 // otherwise just print a stack trace to a terminal nobody sees needs a
@@ -13,21 +14,14 @@ Capture.EnsureDpiAware();
 
 var config = AgentConfig.Load();
 
-// Relative paths resolve next to the exe (matching ConfigPath/DebugDir),
-// not the process's current working directory.
-var zonesPath = Path.IsPathRooted(config.ZonesPath)
-    ? config.ZonesPath
-    : Path.Combine(AppContext.BaseDirectory, config.ZonesPath);
-
 ZoneRegistry registry;
 try
 {
-    registry = ZoneRegistry.Load(zonesPath);
+    registry = ZoneRegistry.Load();
 }
 catch (Exception ex)
 {
-    var msg = $"Could not load zone list from '{zonesPath}': {ex.Message}\n" +
-              "Run `avalatte fetch-zones` on the server side and point zonesPath at the result.";
+    var msg = $"Could not load the bundled zone list: {ex.Message}";
     Console.Error.WriteLine(msg);
     NativeAlert.ShowError(msg);
     return 1;
@@ -109,7 +103,10 @@ void RunAgent()
         string.IsNullOrEmpty(config.PlayerName) ? "Avalatte" : $"Avalatte — {config.PlayerName}",
         onOpenDashboard: OpenDashboard,
         onExit: () => app.Lifetime.StopApplication(),
-        iconPath: Path.Combine(AppContext.BaseDirectory, "wwwroot", "favicon.ico"),
+        // wwwroot is embedded (no physical favicon.ico next to the exe
+        // anymore), so the tray icon is pulled from this exe's own baked-in
+        // icon resource instead (see ApplicationIcon in the csproj).
+        iconPath: Environment.ProcessPath,
         isSoundsMuted: () => !config.CaptureSounds,
         onToggleSounds: () => ToggleCaptureSounds());
     tray.Start();
@@ -121,13 +118,18 @@ void RunAgent()
         tray.Stop();
     });
 
-    app.UseDefaultFiles();
+    // wwwroot is embedded into this assembly (see the csproj) rather than
+    // read from a physical folder, so a self-update that only swaps the exe
+    // still carries the matching dashboard UI with it.
+    var wwwroot = new ManifestEmbeddedFileProvider(typeof(Program).Assembly, "wwwroot");
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = wwwroot });
     // No caching: this is a local single-user page served fresh on every
     // request, and without explicit headers browsers will happily cache
     // app.js/index.html heuristically — which silently serves a stale page
     // after the agent is rebuilt, with no visible sign anything is wrong.
     app.UseStaticFiles(new StaticFileOptions
     {
+        FileProvider = wwwroot,
         OnPrepareResponse = ctx =>
         {
             ctx.Context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";

@@ -43,9 +43,16 @@ public sealed partial class ZoneRegistry
         foreach (var z in list) _byLower.TryAdd(z.Name.ToLowerInvariant(), z);
     }
 
-    public static ZoneRegistry Load(string path)
+    /// <summary>Reads the zone list embedded into this assembly (see the
+    /// EmbeddedResource item in the csproj) rather than a loose file next to
+    /// the exe — the list is baked in at build time, so a normal self-update
+    /// (which only swaps the exe) always carries the matching zone list with
+    /// it.</summary>
+    public static ZoneRegistry Load()
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        using var stream = typeof(ZoneRegistry).Assembly.GetManifestResourceStream("zones.json")
+            ?? throw new InvalidOperationException("Embedded zones.json resource not found.");
+        using var doc = JsonDocument.Parse(stream);
         var zones = new List<Zone>();
         foreach (var el in doc.RootElement.EnumerateArray())
         {
@@ -80,6 +87,18 @@ public sealed partial class ZoneRegistry
 
     [GeneratedRegex(@"[|:•(\[]|\s[-–]\s")]
     private static partial Regex SplitDelimitersRegex();
+
+    // Zone names use "-" purely as a cosmetic word separator ("Qiient-In-
+    // Tersom"), but Windows OCR doesn't always read that separator as a
+    // hyphen — seen misread as "." at small HUD font sizes, turning
+    // "Qiient-In-Tersom" into "Qiient.ln.Terso" and dropping its score from
+    // 90 to 77 (below the default 82 cutoff) even though every letter but
+    // one was read correctly. Comparing both sides with all punctuation
+    // stripped catches this without weakening the ambiguity guard below —
+    // genuinely ambiguous names (e.g. "Xebos-Emimsum" vs "Xetitos-Emimsum")
+    // stay just as close together stripped as they are unstripped.
+    [GeneratedRegex(@"[^a-zA-Z0-9]")]
+    private static partial Regex PunctuationRegex();
 
     /// <summary>Best fuzzy match for an OCR'd string, or null if uncertain.
     ///
@@ -125,12 +144,11 @@ public sealed partial class ZoneRegistry
         string? bestName = null;
         double bestScore = 0;
         double runnerUp = 0;
-        foreach (var piece in pieces)
-        {
-            if (_byLower.TryGetValue(piece.ToLowerInvariant(), out var exactPiece)) return exactPiece;
 
+        void ScoreAgainst(string query, Func<string, string> processor)
+        {
             var results = Process
-                .ExtractTop(piece, _names, s => s.ToLowerInvariant(), ScorerCache.Get<DefaultRatioScorer>(), limit: 5, cutoff: 0)
+                .ExtractTop(query, _names, processor, ScorerCache.Get<DefaultRatioScorer>(), limit: 5, cutoff: 0)
                 .Where(r => r.Score >= scoreCutoff);
             foreach (var r in results)
             {
@@ -145,6 +163,17 @@ public sealed partial class ZoneRegistry
                     runnerUp = Math.Max(runnerUp, r.Score);
                 }
             }
+        }
+
+        foreach (var piece in pieces)
+        {
+            if (_byLower.TryGetValue(piece.ToLowerInvariant(), out var exactPiece)) return exactPiece;
+
+            ScoreAgainst(piece, s => s.ToLowerInvariant());
+
+            var stripped = PunctuationRegex().Replace(piece, "");
+            if (stripped.Length >= 3 && stripped != piece)
+                ScoreAgainst(stripped, s => PunctuationRegex().Replace(s, "").ToLowerInvariant());
         }
 
         if (bestName is null || bestScore - runnerUp < AmbiguityMargin) return null;

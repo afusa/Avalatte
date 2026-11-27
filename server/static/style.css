@@ -97,6 +97,7 @@ input::placeholder { color: var(--text-dimmer); }
 /* --- app shell --- */
 
 #app { height: 100%; display: flex; flex-direction: column; }
+#app.embed #topbar { display: none; }
 
 #topbar {
   height: 54px; flex: none;
@@ -364,6 +365,19 @@ main { flex: 1; display: flex; min-height: 0; position: relative; }
 .zone-detail-name { font-family: Spectral, serif; font-size: 19px; font-weight: 600; color: var(--text); }
 .zone-detail-type { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
 .zone-detail-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 18px 14px; }
+#zone-map-section { padding: 0 18px 14px; }
+.zone-map {
+  position: relative; width: 100%; aspect-ratio: 1;
+  border-radius: 10px; overflow: hidden; border: 1px solid var(--border-soft);
+  background-size: cover; background-position: center;
+}
+.zone-map-icon {
+  position: absolute; width: 22px; height: 22px;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7));
+  pointer-events: none;
+}
+.zone-map-icon.big { width: 34px; height: 34px; }
 .chip {
   padding: 4px 9px; border-radius: 6px;
   background: #1f1a15; border: 1px solid var(--border-soft);
@@ -391,6 +405,19 @@ main { flex: 1; display: flex; min-height: 0; position: relative; }
 
 .kv-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .kv-row .swatch { width: 1.2em; text-align: center; flex: none; }
+
+.hop-callout {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 10px 12px; border-radius: 10px;
+  background: var(--accent-bg); border: 1px solid var(--accent-border);
+  font-size: 13px; color: var(--text-dim);
+}
+.hop-callout .hop-num { font-size: 20px; font-weight: 700; color: var(--accent-strong); }
+.nearby-row { cursor: pointer; }
+.nearby-row:hover { border-color: var(--accent-border); background: #211c15; }
+
+.hint-note { font-size: 11.5px; color: var(--text-dimmer); line-height: 1.5; margin: 0; }
+.hint-note[title] { cursor: help; }
 
 /* --- sidebar --- */
 
@@ -566,8 +593,13 @@ dialog menu button.primary:hover { filter: brightness(1.08); }
 /* --- static pages (home / lookup / tutorial) --- */
 
 .page-body { min-height: 100%; display: flex; flex-direction: column; }
-.page-main { flex: 1; overflow-y: auto; }
+.page-main { flex: 1; overflow-y: auto; min-height: 0; }
 .page-wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+
+/* lookup page: full-height sidebar next to a scrolling results column */
+.lookup-body { height: 100%; }
+.lookup-shell { flex: 1; min-height: 0; display: flex; }
+.lookup-shell .page-main { flex: 1; min-width: 0; }
 
 .btn-primary, .btn-secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -622,10 +654,25 @@ dialog menu button.primary:hover { filter: brightness(1.08); }
   border-left: 2px solid var(--border); padding-left: 10px; margin-top: 10px; line-height: 1.6;
 }
 
+.lookup-wrap { max-width: 760px; margin: 0 auto; }
 .lookup-search-wrap { max-width: 520px; margin: 0 auto; }
-#lookup-results { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; max-width: 640px; margin-left: auto; margin-right: auto; }
+#lookup-results { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 #lookup-results .search-result { border-radius: 10px; border: 1px solid var(--border); background: #1a1612; }
 #lookup-empty, #lookup-hint { padding: 30px 0; text-align: center; color: var(--text-dimmer); font-size: 13px; }
-#lookup-detail { margin-top: 28px; max-width: 640px; margin-left: auto; margin-right: auto; }
-#lookup-detail .panel { padding: 20px; }
-.lookup-detail-header { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+
+/* full-height detail sidebar, styled like the map page's zone-detail aside */
+#lookup-detail {
+  flex: none; width: 380px;
+  display: flex; flex-direction: column;
+  overflow-y: auto;
+  background: var(--panel-bg);
+  border-left: 1px solid var(--border);
+  box-shadow: -20px 0 50px rgba(0,0,0,.5);
+}
+
+@media (max-width: 900px) {
+  .lookup-body { height: auto; }
+  .lookup-shell { flex-direction: column; }
+  .page-main { overflow-y: visible; }
+  #lookup-detail { width: 100%; overflow-y: visible; box-shadow: none; border-left: 0; border-top: 1px solid var(--border); }
+}

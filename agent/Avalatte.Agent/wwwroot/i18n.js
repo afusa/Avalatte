@@ -13,7 +13,7 @@
       tab_settings: 'Settings',
       tab_map: 'Map',
 
-      welcome_step: 'Step 1 of 2',
+      welcome_step: 'Step 1 of 3',
       welcome_title: 'What should guildmates call you?',
       welcome_text: 'This is the name that shows on the shared map when you enter a zone. Your in-game name is the safe pick.',
       welcome_name_placeholder: 'Your name',
@@ -21,7 +21,7 @@
       welcome_hint: 'You can change it later from the dashboard',
       welcome_err_empty: 'Enter a name first.',
 
-      setup_step: 'Step 2 of 2 · one calibration',
+      setup_step: 'Step 2 of 3 · one calibration',
       setup_title: 'Show Avalatte where your zone name sits',
       setup_text: 'Switch to Albion and hold still on the normal gameplay screen — no need to open the map. Avalatte grabs one frame so it can learn where the current-zone name appears. Once per resolution — never again after that.',
       setup_step1: 'Alt-tab into Albion Online',
@@ -45,6 +45,12 @@
       test_read: 'Test read: {zone}',
       test_read_no_match: 'Read {lines} but no zone matched — try a tighter box.',
       test_read_no_text: 'No text found in that box — try a tighter box.',
+
+      room_step: 'Step 3 of 3 · optional',
+      room_onboard_title: "Join your guild's room",
+      room_onboard_text: "A room is a shared map: everyone who enters the same room name and password sees each other's captures live, as they happen. Ask whoever hosts your guild's room for both — or pick a new name and password now to start one (whoever pushes or views a room first is the one who sets its password).",
+      room_onboard_hint: 'You can join or change this anytime later from the dashboard',
+      room_err_empty: 'Enter a room name first, or skip for now.',
 
       about_text: "Captures locally on this machine and pushes sightings to your guild's server. The map itself lives on the server — this page can show it, but it's not stored here.",
       share_discord_title: 'Copy an invite link to paste in Discord',
@@ -129,7 +135,7 @@
       tab_settings: 'Paramètres',
       tab_map: 'Carte',
 
-      welcome_step: 'Étape 1 sur 2',
+      welcome_step: 'Étape 1 sur 3',
       welcome_title: 'Comment veux-tu que ta guilde t’appelle ?',
       welcome_text: 'C’est le nom affiché sur la carte partagée quand tu entres dans une zone. Ton nom en jeu est le choix le plus sûr.',
       welcome_name_placeholder: 'Ton nom',
@@ -137,7 +143,7 @@
       welcome_hint: 'Tu pourras le changer plus tard depuis le tableau de bord',
       welcome_err_empty: 'Entre un nom d’abord.',
 
-      setup_step: 'Étape 2 sur 2 · un calibrage',
+      setup_step: 'Étape 2 sur 3 · un calibrage',
       setup_title: 'Indique à Avalatte où se trouve le nom de ta zone',
       setup_text: "Passe sur Albion et reste immobile sur l’écran de jeu normal — pas besoin d’ouvrir la carte. Avalatte capture une image pour apprendre où le nom de la zone actuelle apparaît. Une seule fois par résolution — plus jamais après ça.",
       setup_step1: 'Alt-tab vers Albion Online',
@@ -161,6 +167,12 @@
       test_read: 'Lecture test : {zone}',
       test_read_no_match: 'Lu {lines} mais aucune zone ne correspond — essaie un cadre plus précis.',
       test_read_no_text: 'Aucun texte trouvé dans ce cadre — essaie un cadre plus précis.',
+
+      room_step: 'Étape 3 sur 3 · optionnel',
+      room_onboard_title: 'Rejoins le salon de ta guilde',
+      room_onboard_text: 'Un salon est une carte partagée : tout le monde qui entre le même nom et mot de passe de salon voit les captures des autres en direct, au fur et à mesure. Demande à qui héberge le salon de ta guilde les deux — ou choisis un nouveau nom et mot de passe maintenant pour en créer un (le premier à envoyer ou consulter un salon est celui qui définit son mot de passe).',
+      room_onboard_hint: 'Tu pourras rejoindre ou changer ça à tout moment depuis le tableau de bord',
+      room_err_empty: 'Entre un nom de salon d’abord, ou passe pour l’instant.',
 
       about_text: "Capture localement sur cette machine et envoie les relevés au serveur de ta guilde. La carte elle-même vit sur le serveur — cette page peut l’afficher, mais elle n’est pas stockée ici.",
       share_discord_title: 'Copier un lien d’invitation à coller sur Discord',

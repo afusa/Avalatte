@@ -72,19 +72,21 @@ public static partial class Parsing
     public static string StripTime(string text) =>
         TimeTokensRegex().Replace(text, " ").Trim(' ', '-', '–', '—', '|', ':', '•', '\t');
 
-    // The portal tooltip's header reads "Road of Avalon to <destination>".
+    // The portal tooltip's header reads "Road of Avalon to <destination>" (or,
+    // with the client set to French, "Route(s) d'Avalon vers <destination>" —
+    // the apostrophe is optional since OCR sometimes drops it entirely).
     // Windows OCR sometimes keeps the label and name as separate lines (in
     // which case the name alone already matches) and sometimes merges them
     // onto one line — that merge is what made matching fail intermittently,
     // since "road of avalon to soritos-alaitum" only scores ~62 against
     // "soritos-alaitum" (cutoff is 82).
-    [GeneratedRegex(@"^\s*roads?\s+of\s+avalon\s+to\s*[:\-–]?\s*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:roads?\s+of\s+avalon\s+to|routes?\s+d['’]?\s*avalon\s+vers)\s*[:\-–]?\s*", RegexOptions.IgnoreCase)]
     private static partial Regex PortalPrefixRegex();
 
-    /// <summary>Remove a leading "Road(s) of Avalon to" tooltip label, if present.</summary>
+    /// <summary>Remove a leading "Road(s) of Avalon to"/"Route(s) d'Avalon vers" tooltip label, if present.</summary>
     public static string StripPortalLabel(string text) => PortalPrefixRegex().Replace(text, "").Trim();
 
-    [GeneratedRegex(@"^\s*roads?\s+of\s+avalon\s+to\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:roads?\s+of\s+avalon\s+to|routes?\s+d['’]?\s*avalon\s+vers)\b", RegexOptions.IgnoreCase)]
     private static partial Regex HeaderLineRegex();
 
     // The static-map exit popup ("South-East exit to <destination>") shown
@@ -104,8 +106,10 @@ public static partial class Parsing
     // clock, a "free to use" toll window, and the portal's actual remaining
     // life) — only the "Closes in" one is the portal's TimeLeft. Anchoring on
     // that label avoids grabbing whichever timer happens to sit closest to
-    // the destination name.
-    [GeneratedRegex(@"\bcloses?\s+in\b", RegexOptions.IgnoreCase)]
+    // the destination name. French client: "Se ferme dans" (server/static/
+    // i18n.js's own closes_in string), seen in an actual OCR capture
+    // truncated to just "Ferme dans" — the optional "se" covers both.
+    [GeneratedRegex(@"\b(?:closes?\s+in|(?:se\s+)?ferme\s+dans)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ClosesInRegex();
 
     // Static-map exits between blue/yellow/red/black zones never expire
@@ -124,6 +128,12 @@ public static partial class Parsing
     // The trailing HUD clock ("12:50") as an isolated OCR word/token.
     [GeneratedRegex(@"^\d{1,2}:\d{2}$")]
     private static partial Regex ClockWordRegex();
+
+    /// <summary>Whether a single OCR word/token is the map-title bar's tier
+    /// roman numeral, isolated (see TierWordRegex) — exposed so Scanner can
+    /// find the same word's on-screen position via Windows OCR's word-level
+    /// bounding boxes, to anchor a logo-color search past it.</summary>
+    public static bool IsTierWord(string word) => TierWordRegex().IsMatch(word);
 
     /// <summary>Extract just the zone name from a map-title bar OCR line, by
     /// anchoring on the tier roman numeral rather than assuming a fixed pixel
@@ -156,6 +166,30 @@ public static partial class Parsing
         return (name is not null ? registry.Match(name, cutoff) : null)
             ?? registry.Match(line, cutoff)
             ?? registry.Match(StripTime(line), cutoff);
+    }
+
+    /// <summary>Match OCR'd map-title-bar lines to a zone, trying the lines
+    /// joined into one string before trying each individually. The title bar
+    /// is always a single visual line, so Windows OCR splitting it into
+    /// multiple output lines is always a segmentation artifact, never real
+    /// content — a real report split "2 VI [icon] Creag Dhor 20:41" into
+    /// "VI • Crea" / "hor 20:41", breaking the name mid-word so neither line
+    /// alone could match. Falls back to per-line matching in case joining
+    /// introduces noise a single real line wouldn't have had.</summary>
+    public static Zone? MatchMapTitleLines(ZoneRegistry registry, IReadOnlyList<string> lines, int cutoff)
+    {
+        if (lines.Count == 0) return null;
+        if (lines.Count > 1)
+        {
+            var joined = MatchMapTitleLine(registry, string.Join(' ', lines), cutoff);
+            if (joined is not null) return joined;
+        }
+        foreach (var line in lines)
+        {
+            var matched = MatchMapTitleLine(registry, line, cutoff);
+            if (matched is not null) return matched;
+        }
+        return null;
     }
 
     public sealed record TooltipReading(Zone Destination, TimeSpan TimeLeft);

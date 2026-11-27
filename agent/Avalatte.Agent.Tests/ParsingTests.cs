@@ -127,6 +127,21 @@ public class ParsingTests
     }
 
     [Fact]
+    public void PortalLabelAndClosesIn_FrenchClient()
+    {
+        // Real report: an actual capture with the game client set to French
+        // read "Route d'Avalon vers <name>" / "Ferme dans <time>" instead of
+        // the English "Road of Avalon to" / "Closes in" — neither was
+        // recognized, so the header window and the "Closes in" timer
+        // preference were both silently inactive.
+        var reading = Parsing.ParseTooltip(
+            new[] { "Route d'Avalon vers Qiitun-Qinsom", "Ferme dans 1 h 28 m" }, Registry);
+        Assert.NotNull(reading);
+        Assert.Equal("Qiitun-Qinsom", reading!.Destination.Name);
+        Assert.Equal(new TimeSpan(1, 28, 0), reading.TimeLeft);
+    }
+
+    [Fact]
     public void PortalLabelAndNameOnSeparateLinesStillWorks()
     {
         var reading = Parsing.ParseTooltip(
@@ -288,5 +303,45 @@ public class ParsingTests
             new Zone { Name = "Wetgrave Marsh", Type = "OPENPVP_BLACK_7" },
         });
         Assert.Equal("Wetgrave Marsh", Parsing.MatchMapTitleLine(registry, "6-1 5 VIR Wetgrave Marsh", 82)?.Name);
+    }
+
+    [Fact]
+    public void MatchMapTitleLines_JoinsASplitLineBeforeMatching()
+    {
+        // Real capture: "2 [icon] VI [icon] Creag Dhor 20:41" is one visual
+        // line, but Windows OCR split it into two output lines mid-word,
+        // which used to make the title bar fail to match at all even though
+        // every character was actually read correctly.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Creag Dhor", Type = "OPENPVP" },
+        });
+        var matched = Parsing.MatchMapTitleLines(registry, new[] { "VI • Crea", "hor 20:41" }, 82);
+        Assert.Equal("Creag Dhor", matched?.Name);
+    }
+
+    [Fact]
+    public void MatchMapTitleLines_StillMatchesASingleCleanLine()
+    {
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Birchcopse", Type = "OPENPVP" },
+        });
+        var matched = Parsing.MatchMapTitleLines(registry, new[] { "37 IV Birchcopse 12:50" }, 82);
+        Assert.Equal("Birchcopse", matched?.Name);
+    }
+
+    [Fact]
+    public void MatchMapTitleLines_NullOnNoLines() =>
+        Assert.Null(Parsing.MatchMapTitleLines(Registry, Array.Empty<string>(), 82));
+
+    [Fact]
+    public void IsTierWord_MatchesIsolatedRomanNumeralsOnly()
+    {
+        Assert.True(Parsing.IsTierWord("VI"));
+        Assert.True(Parsing.IsTierWord("IV"));
+        Assert.True(Parsing.IsTierWord("IVY")); // stray OCR letter glued on, same tolerance as TierPrefixRegex
+        Assert.False(Parsing.IsTierWord("Creag"));
+        Assert.False(Parsing.IsTierWord("6-15"));
     }
 }

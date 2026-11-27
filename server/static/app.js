@@ -2,10 +2,15 @@ import { GraphView } from './graph.js';
 import {
   BG,
   CHEST_KINDS, chestLabel, CHEST_COLORS, CHEST_COLOR_KEY, chestIsBig,
-  RESOURCE_COLORS, MAP_ZONE_COLORS, PRESENCE_STALE_MS, playerColor, fmtTd, fmtAge,
-  typeLabel, zoneMapColor, edgeColor,
+  RESOURCE_COLORS, resourceLabel, MAP_ZONE_COLORS, PRESENCE_STALE_MS, playerColor, fmtTd, fmtAge,
+  typeLabel, zoneMapColor, edgeColor, mapTemplateSrc, mapMarkerIcon, mapMarkerLabel, MAP_IMAGE_SIZE,
 } from './constants.js';
 import { t, plural } from './i18n.js';
+import { loadStaticGraph } from './staticgraph.js';
+
+// Royal/Outlands connection graph for the live map's faded-context overlay
+// (see buildStaticOverlay() below) — loaded once, independent of any room.
+let staticGraph = { nodes: {}, anchors: [], nameIndex: new Map(), dist: {}, distHub: {}, hubCity: new Map() };
 
 const LS_ROOM = 'avalatte:room';
 const LS_ROOM_PW = 'avalatte:roomPasswords';
@@ -335,6 +340,45 @@ function bfsHops(start) {
   return dist;
 }
 
+// --- static Royal/Outlands overlay ---
+//
+// For every zone currently on screen (i.e. part of the live, temporary
+// connection graph) that's also an unambiguous static Royal/Outlands zone,
+// surface its direct static neighbors as faded context, and call out its
+// hop count to the nearest named hub — the fastest route back to safety
+// from what's currently mapped. Avalon Roads zones never match a static
+// node (they're a disjoint namespace from Royal/Outlands), so this label
+// naturally never appears on them; every other matched zone gets its own.
+function buildStaticOverlay(positions) {
+  if (!staticGraph.anchors.length) return null;
+
+  const satellites = {};
+  const hopLabels = {};
+  for (const liveZone of Object.keys(positions)) {
+    const ids = staticGraph.nameIndex.get(liveZone.toLowerCase());
+    if (!ids || ids.length !== 1) continue;
+    const [id] = ids;
+    const node = staticGraph.nodes[id];
+    if (!node) continue;
+
+    if (node.neighbors.length) {
+      satellites[liveZone] = node.neighbors.map((nbId) => {
+        const nb = staticGraph.nodes[nbId];
+        return { name: nb.name, cat: nb.cat };
+      });
+    }
+
+    const hops = staticGraph.dist[id];
+    if (hops !== undefined) {
+      const hubId = hops === 0 ? id : staticGraph.distHub[id];
+      hopLabels[liveZone] = { hops, hubName: staticGraph.hubCity.get(hubId) };
+    }
+  }
+
+  if (!Object.keys(satellites).length && !Object.keys(hopLabels).length) return null;
+  return { satellites, hopLabels };
+}
+
 // --- rendering ---
 
 let graphView;
@@ -350,6 +394,7 @@ function render() {
     connections: state.graph.connections,
     zones: state.zones,
     positions: state.positions,
+    staticOverlay: buildStaticOverlay(state.positions),
   });
 
   renderTopbarCounts();
@@ -604,6 +649,7 @@ function renderZoneDetail(zone) {
   if (crewHere) chips.appendChild(makeChip(t('n_crew_here', { n: crewHere }), true));
 
   renderPortals(zone, conns);
+  renderZoneMap(info);
   renderZoneChests(info);
   renderZoneResources(info);
 
@@ -671,6 +717,26 @@ function renderPortals(zone, conns) {
   }
 }
 
+function renderZoneMap(info) {
+  const section = el('zone-map-section');
+  section.hidden = !info.map_template;
+  if (!info.map_template) return;
+  const box = el('zone-map');
+  box.innerHTML = '';
+  box.style.backgroundImage = `url("${mapTemplateSrc(info.map_template)}")`;
+  for (const marker of info.map_markers || []) {
+    const icon = mapMarkerIcon(marker.kind);
+    if (!icon) continue;
+    const img = document.createElement('img');
+    img.className = 'zone-map-icon' + (icon.big ? ' big' : '');
+    img.src = icon.src;
+    img.style.left = `${(marker.x / MAP_IMAGE_SIZE) * 100}%`;
+    img.style.top = `${(marker.y / MAP_IMAGE_SIZE) * 100}%`;
+    img.title = mapMarkerLabel(marker.kind);
+    box.appendChild(img);
+  }
+}
+
 function renderZoneChests(info) {
   const section = el('zone-chests-section');
   const chests = info.chests || {};
@@ -712,7 +778,7 @@ function renderZoneResources(info) {
     swatch.textContent = '●';
     const label = document.createElement('span');
     label.className = 'grow';
-    label.textContent = spot.name;
+    label.textContent = resourceLabel(spot.name);
     const count = document.createElement('span');
     count.textContent = `×${spot.count}`;
     row.append(swatch, label, count);
@@ -771,11 +837,12 @@ el('add-minutes').addEventListener('input', updateClosesAt);
 function openAddDialog() {
   el('add-error').textContent = '';
   if (!el('add-from').value) el('add-from').value = '';
-  el('add-hours').value = 1;
+  el('add-hours').value = 3;
   el('add-minutes').value = 0;
   el('add-room-name').textContent = state.room;
   updateClosesAt();
   el('add-connection-dialog').showModal();
+  el('add-to').focus();
 }
 
 el('add-connection').addEventListener('click', () => {
@@ -972,6 +1039,9 @@ function renderLegend() {
     edgesBox.appendChild(row);
   }
 
+  el('legend-static-note').textContent = t('static_map_note');
+  el('legend-static-note').title = t('static_map_note_detail');
+
   // Chests encode two independent things — colour (class) and shape
   // (size) — so they're taught as two separate mini-groups rather than
   // spelling out all six kind/size combinations.
@@ -999,11 +1069,10 @@ function renderLegend() {
   legendRow(chestShapesBox, '●', 'var(--text-dim)', t('chest_shape_chest'));
   legendRow(chestShapesBox, '◼', 'var(--text-dim)', t('chest_shape_cathedral'));
 
-  const RESOURCE_LABEL_KEYS = { fiber: 'resource_fiber', hide: 'resource_hide', wood: 'resource_wood', ore: 'resource_ore', rock: 'resource_rock' };
   const resourcesBox = el('legend-resources');
   resourcesBox.innerHTML = '';
   for (const [name, color] of Object.entries(RESOURCE_COLORS)) {
-    legendRow(resourcesBox, '●', color, t(RESOURCE_LABEL_KEYS[name]) || (name[0].toUpperCase() + name.slice(1)));
+    legendRow(resourcesBox, '●', color, resourceLabel(name));
   }
 }
 
@@ -1011,6 +1080,12 @@ graphView = null; // assigned in startApp
 
 async function startApp() {
   el('app').hidden = false;
+  // Embedded in the agent dashboard's iframe (see setMapLink() in the agent's
+  // app.js) — the dashboard already has its own topbar, so this page's would
+  // just be a redundant second one stacked on top.
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    el('app').classList.add('embed');
+  }
   updateRoomGate();
 
   graphView = new GraphView(el('graph-canvas'), {
@@ -1023,6 +1098,7 @@ async function startApp() {
   renderLegend();
 
   await loadZones();
+  loadStaticGraph().then((g) => { staticGraph = g; render(); });
   await autoJoin();
 
   setInterval(render, 1000); // ticks countdowns/ages without a refetch

@@ -10,6 +10,16 @@ using Windows.Storage.Streams;
 
 namespace Avalatte.Agent;
 
+/// <summary>One OCR'd word and its bounding box, in the coordinate space of
+/// the original image passed to <see cref="Ocr.ReadAsync"/> — i.e. already
+/// scaled back down from whatever internal upscaling Preprocess applied.</summary>
+public readonly record struct OcrWord(string Text, RectangleF Rect);
+
+/// <summary>Full result of one OCR pass: plain text lines (what every
+/// existing caller wants) plus word-level boxes (needed only to locate a
+/// specific known word on screen, e.g. the map-title bar's tier numeral).</summary>
+public sealed record OcrReading(List<string> Lines, List<OcrWord> Words);
+
 /// <summary>OCR backend using Windows' built-in engine (Windows.Media.Ocr) —
 /// the same WinRT API the Python client's `winocr` dependency wraps, called
 /// natively here instead. Direct port of avalatte/ocr.py's behavior.</summary>
@@ -29,22 +39,39 @@ public sealed class Ocr
     /// <summary>OCR an image and return its text lines (empty list on failure
     /// or if none found) — never throws, matching the Python client's
     /// fail-soft behavior since a bad reading should just mean "no match"
-    /// downstream, not a crash.</summary>
-    public async Task<List<string>> LinesAsync(Bitmap imageBgr)
+    /// downstream, not a crash. Thin wrapper over ReadAsync for the (common)
+    /// case where word-level positions aren't needed.</summary>
+    public async Task<List<string>> LinesAsync(Bitmap imageBgr) => (await ReadAsync(imageBgr)).Lines;
+
+    /// <summary>OCR an image and return both its text lines and per-word
+    /// bounding boxes (empty on failure — same fail-soft contract as
+    /// LinesAsync). The boxes are needed to locate a specific recognized word
+    /// on screen (e.g. anchoring a pixel-color search past the map-title
+    /// bar's tier numeral) — something the plain text alone can't give.</summary>
+    public async Task<OcrReading> ReadAsync(Bitmap imageBgr)
     {
         try
         {
-            using var prepared = Preprocess(imageBgr);
+            using var prepared = Preprocess(imageBgr, out var scale);
             using var softwareBitmap = await ToSoftwareBitmapAsync(prepared);
             var result = await _engine.RecognizeAsync(softwareBitmap);
-            return result.Lines
+            var lines = result.Lines
                 .Select(l => l.Text.Trim())
                 .Where(t => t.Length > 0)
                 .ToList();
+            var words = result.Lines
+                .SelectMany(l => l.Words)
+                .Select(w => new OcrWord(w.Text, new RectangleF(
+                    (float)(w.BoundingRect.X / scale),
+                    (float)(w.BoundingRect.Y / scale),
+                    (float)(w.BoundingRect.Width / scale),
+                    (float)(w.BoundingRect.Height / scale))))
+                .ToList();
+            return new OcrReading(lines, words);
         }
         catch
         {
-            return new List<string>();
+            return new OcrReading(new List<string>(), new List<OcrWord>());
         }
     }
 
@@ -54,12 +81,14 @@ public sealed class Ocr
     /// background, which the engine misreads more than plain contrast would.
     /// Upscaling alone (the original behavior) doesn't fix that — Windows OCR
     /// also struggles below ~20px glyphs, and Albion tooltip text is small at
-    /// 1080p, so both steps run.</summary>
-    private static Bitmap Preprocess(Bitmap image)
+    /// 1080p, so both steps run. Reports the scale factor applied so word
+    /// bounding boxes can be mapped back to the original image's pixels.</summary>
+    private static Bitmap Preprocess(Bitmap image, out double scale)
     {
         using var enhanced = EnhanceContrast(image);
-        if (enhanced.Height >= 400) return (Bitmap)enhanced.Clone();
+        if (enhanced.Height >= 400) { scale = 1.0; return (Bitmap)enhanced.Clone(); }
 
+        scale = 2.0;
         var scaled = new Bitmap(enhanced.Width * 2, enhanced.Height * 2, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(scaled);
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;

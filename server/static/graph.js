@@ -4,16 +4,20 @@
 
 import {
   BG, NODE_BORDER, CENTER_BORDER, CENTER_HALO, TEXT, TEXT_DIM,
-  MAP_ZONE_COLORS, CHEST_COLORS, RESOURCE_COLORS, YOU_HERE,
+  MAP_ZONE_COLORS, CHEST_COLORS, RESOURCE_COLORS, YOU_HERE, STATIC_CAT_COLORS,
   CHEST_KINDS, CHEST_COLOR_KEY, chestIsBig,
   playerColor, fmtTd, fmtAge, edgeColor, zoneMapColor,
 } from './constants.js';
-import { t } from './i18n.js';
+import { t, plural } from './i18n.js';
 
 const NODE_R = 11;
 const CENTER_R = 15;
 const EASE = 0.28;
 const SETTLED = 0.5;
+// Radius (world units) of the static-connections "satellite" ring drawn
+// around a live zone that also happens to be a Royal/Outlands zone — small
+// on purpose, a fringe of context rather than a second graph to read.
+const STATIC_SATELLITE_R = 60;
 
 export class GraphView {
   constructor(canvas, { onSelect, onDeleteEdge } = {}) {
@@ -27,6 +31,9 @@ export class GraphView {
     this.party = []; // [{player_name, zone, updated_at}]
     this.connections = []; // [{zone_a, zone_b, expires_at}]
     this.zones = new Map(); // lower(name) -> zone detail dict
+    // Static Royal/Outlands context around live zones — see
+    // app.js's buildStaticOverlay(). Null when nothing matched.
+    this.staticOverlay = null;
 
     this.targets = {}; // zone -> [x, y]
     this.pos = {}; // zone -> [x, y], eased toward targets
@@ -52,7 +59,7 @@ export class GraphView {
 
   // --- public API ---
 
-  setData({ center, ownZone, party, connections, zones, positions }) {
+  setData({ center, ownZone, party, connections, zones, positions, staticOverlay = null }) {
     const prevKeys = Object.keys(this.targets).sort().join(',');
     const nextKeys = Object.keys(positions).sort().join(',');
     const nodeSetChanged = prevKeys !== nextKeys || center !== this.center;
@@ -63,6 +70,7 @@ export class GraphView {
     this.connections = connections;
     this.zones = zones;
     this.targets = positions;
+    this.staticOverlay = staticOverlay;
 
     for (const zone of Object.keys(positions)) {
       if (!(zone in this.pos)) {
@@ -193,10 +201,82 @@ export class GraphView {
     ctx.translate(this.offsetX, this.offsetY);
     ctx.scale(this.scale, this.scale);
 
+    this._drawStaticSatellites(ctx);
     this._drawEdges(ctx);
     this._drawNodes(ctx);
+    this._drawHopLabels(ctx);
 
     ctx.restore();
+  }
+
+  // --- static Royal/Outlands overlay ---
+  //
+  // A light fringe of context around any live zone that's also a real
+  // static zone: its direct static neighbors, faded, plus (for whichever
+  // matched zone sits closest to a named hub) a running "N hops from
+  // <hub>" callout — the fastest way back to safety from what's on screen.
+
+  _drawStaticSatellites(ctx) {
+    if (!this.staticOverlay) return;
+    for (const [liveZone, satellites] of Object.entries(this.staticOverlay.satellites)) {
+      const base = this.pos[liveZone];
+      if (!base) continue;
+      const n = satellites.length;
+      satellites.forEach((sat, i) => {
+        const angle = -Math.PI / 2 + (i / n) * Math.PI * 2;
+        const sx = base[0] + STATIC_SATELLITE_R * Math.cos(angle);
+        const sy = base[1] + STATIC_SATELLITE_R * Math.sin(angle);
+        ctx.strokeStyle = MAP_ZONE_COLORS.road;
+        ctx.globalAlpha = 0.32;
+        ctx.lineWidth = 1.2 / this.scale;
+        ctx.beginPath();
+        ctx.moveTo(base[0], base[1]);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = STATIC_CAT_COLORS[sat.cat] || STATIC_CAT_COLORS.safe;
+        ctx.strokeStyle = NODE_BORDER;
+        ctx.lineWidth = 1 / this.scale;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = TEXT_DIM;
+        ctx.font = `${11 / this.scale}px Barlow, "Segoe UI", sans-serif`;
+        ctx.fillText(sat.name, sx + 9 / this.scale, sy + 3 / this.scale);
+        ctx.globalAlpha = 1;
+      });
+    }
+  }
+
+  _drawHopLabels(ctx) {
+    const hopLabels = this.staticOverlay && this.staticOverlay.hopLabels;
+    if (!hopLabels) return;
+
+    for (const [liveZone, info] of Object.entries(hopLabels)) {
+      const base = this.pos[liveZone];
+      if (!base) continue;
+
+      const label = info.hops === 0
+        ? t('this_is_a_hub', { name: info.hubName })
+        : plural(info.hops, 'n_hop_from', 'n_hops_from', { hub: info.hubName });
+
+      const radius = liveZone === this.center ? CENTER_R : NODE_R;
+      ctx.font = `600 ${12 / this.scale}px Barlow, "Segoe UI", sans-serif`;
+      const metrics = ctx.measureText(label);
+      const lx = base[0] - metrics.width / 2;
+      const ly = base[1] - radius / this.scale - 14 / this.scale;
+
+      ctx.fillStyle = 'rgba(20,17,14,0.92)';
+      ctx.fillRect(lx - 6 / this.scale, ly - 14 / this.scale, metrics.width + 12 / this.scale, 19 / this.scale);
+      ctx.strokeStyle = CENTER_BORDER;
+      ctx.lineWidth = 1 / this.scale;
+      ctx.strokeRect(lx - 6 / this.scale, ly - 14 / this.scale, metrics.width + 12 / this.scale, 19 / this.scale);
+      ctx.fillStyle = CENTER_BORDER;
+      ctx.fillText(label, lx, ly);
+    }
   }
 
   _drawEdges(ctx) {

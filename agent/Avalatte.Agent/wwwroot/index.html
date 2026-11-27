@@ -33,7 +33,7 @@
   <div class="card-accent accent-start"></div>
   <div class="card-body">
     <div class="eyebrow-row">
-      <span class="eyebrow" data-i18n="welcome_step">Step 1 of 2</span>
+      <span class="eyebrow" data-i18n="welcome_step">Step 1 of 3</span>
       <span class="eyebrow-rule"></span>
     </div>
     <h2 class="card-title" data-i18n="welcome_title">What should guildmates call you?</h2>
@@ -54,7 +54,7 @@
   <div class="card-accent accent-mid"></div>
   <div class="card-body">
     <div class="eyebrow-row">
-      <span class="eyebrow" data-i18n="setup_step">Step 2 of 2 · one calibration</span>
+      <span class="eyebrow" data-i18n="setup_step">Step 2 of 3 · one calibration</span>
       <span class="eyebrow-rule"></span>
     </div>
     <h2 class="card-title" data-i18n="setup_title">Show Avalatte where your zone name sits</h2>
@@ -118,6 +118,38 @@
       <button id="calibrate-recapture" class="btn btn-ghost" data-i18n="capture_again">Capture again</button>
       <span style="flex:1"></span>
       <button id="calibrate-cancel" class="btn btn-plain" data-i18n="cancel">Cancel</button>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="screen-room" hidden>
+  <div class="card-accent accent-end"></div>
+  <div class="card-body">
+    <div class="eyebrow-row">
+      <span class="eyebrow" data-i18n="room_step">Step 3 of 3 · optional</span>
+      <span class="eyebrow-rule"></span>
+    </div>
+    <h2 class="card-title" data-i18n="room_onboard_title">Join your guild's room</h2>
+    <p class="card-text" data-i18n="room_onboard_text">A room is a shared map: everyone who enters the same room name and password sees each
+    other's captures live, as they happen. Ask whoever hosts your guild's room for both — or pick a new name and
+    password now to start one (whoever pushes or views a room first is the one who sets its password).</p>
+    <div class="identity-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field">
+        <label data-i18n="upload_to_room">Upload to room</label>
+        <input id="room-onboard-input" class="input" autocomplete="off" placeholder="Room" data-i18n-placeholder="room_placeholder">
+      </div>
+      <div class="field">
+        <label data-i18n="room_password">Room password</label>
+        <input id="room-onboard-password-input" class="input" type="password" autocomplete="off" placeholder="Room password" data-i18n-placeholder="room_password_placeholder">
+      </div>
+    </div>
+    <p id="room-onboard-error" class="error-text"></p>
+    <div class="row">
+      <button id="room-onboard-continue" class="btn btn-primary" data-i18n="continue">Continue</button>
+      <button id="room-onboard-skip" class="btn btn-ghost" data-i18n="skip_for_now">Skip for now</button>
+    </div>
+    <div class="hint-row">
+      <span data-i18n="room_onboard_hint">You can join or change this anytime later from the dashboard</span>
     </div>
   </div>
 </section>

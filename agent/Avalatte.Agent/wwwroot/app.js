@@ -19,15 +19,17 @@ function escapeHtml(s) {
 
 // --- screen state machine ---
 //
-// welcome -> setup -> countdown -> crop -> dash
-// "Skip for now" in setup jumps straight to dash without calibrating.
-// From dash, "Recalibrate…" re-enters at countdown and returns to dash.
+// welcome -> setup -> countdown -> crop -> room -> dash
+// "Skip for now" in setup jumps straight to room without calibrating.
+// "Skip for now" in room jumps straight to dash without joining one.
+// From dash, "Recalibrate…" re-enters at countdown and returns to dash
+// (not room — that's a first-run-only step by then).
 
-let screen = null; // 'welcome' | 'setup' | 'countdown' | 'crop' | 'dash'
-let onboarding = false; // true while walking welcome/setup/countdown/crop for the first time
+let screen = null; // 'welcome' | 'setup' | 'countdown' | 'crop' | 'room' | 'dash'
+let onboarding = false; // true while walking welcome/setup/countdown/crop/room for the first time
 let onboardingChecked = false;
 
-const SCREENS = ['welcome', 'setup', 'countdown', 'crop', 'dash'];
+const SCREENS = ['welcome', 'setup', 'countdown', 'crop', 'room', 'dash'];
 
 function showScreen(next) {
   screen = next;
@@ -298,9 +300,7 @@ el('setup-start').addEventListener('click', () => {
 });
 
 el('setup-skip').addEventListener('click', () => {
-  onboarding = false;
-  showScreen('dash');
-  refreshStatus();
+  enterRoomStep();
 });
 
 // --- countdown ---
@@ -458,9 +458,12 @@ el('calibrate-recapture').addEventListener('click', () => {
 });
 
 el('calibrate-cancel').addEventListener('click', () => {
-  onboarding = false;
-  showScreen('dash');
-  refreshStatus();
+  if (onboarding) {
+    enterRoomStep();
+  } else {
+    showScreen('dash');
+    refreshStatus();
+  }
 });
 
 // The box always exists once a frame is loaded (seeded in captureFrame's
@@ -541,7 +544,59 @@ el('calibrate-save').addEventListener('click', async () => {
   // only way off this screen doesn't still say "Cancel".
   el('calibrate-cancel').textContent = t('done');
 
+  refreshStatus();
+});
+
+// --- room (onboarding step 3) ---
+//
+// Prefilled from lastStatus so re-entering this step (e.g. after "Capture
+// again" mid-calibration) doesn't lose a room already typed in earlier.
+
+function enterRoomStep() {
+  el('room-onboard-input').value = lastStatus?.room || '';
+  el('room-onboard-password-input').value = lastStatus?.roomPassword || '';
+  el('room-onboard-error').textContent = '';
+  showScreen('room');
+}
+
+for (const id of ['room-onboard-input', 'room-onboard-password-input']) {
+  el(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') el('room-onboard-continue').click();
+  });
+}
+
+el('room-onboard-continue').addEventListener('click', async () => {
+  const room = el('room-onboard-input').value.trim();
+  const roomPassword = el('room-onboard-password-input').value;
+  const errEl = el('room-onboard-error');
+  if (!room) {
+    errEl.textContent = t('room_err_empty');
+    return;
+  }
+  errEl.textContent = '';
+  try {
+    const resp = await fetch('/api/config/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room, roomPassword }),
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      errEl.textContent = err.error || t('failed_status', { status: resp.status });
+      return;
+    }
+  } catch {
+    errEl.textContent = t('agent_unreachable');
+    return;
+  }
   onboarding = false;
+  showScreen('dash');
+  refreshStatus();
+});
+
+el('room-onboard-skip').addEventListener('click', () => {
+  onboarding = false;
+  showScreen('dash');
   refreshStatus();
 });
 
@@ -713,10 +768,19 @@ async function copyText(text) {
 let activeTab = 'settings';
 let mapLink = '';
 
+// The dashboard already has its own topbar, so tell the embedded page to
+// hide its own (see the `embed` param handling in server/static/app.js) —
+// otherwise the "Open shared map" link, which opens in a real browser tab
+// and should keep its topbar, would end up sharing this same URL.
+function embedSrc(link) {
+  if (!link) return 'about:blank';
+  return link + (link.includes('?') ? '&' : '?') + 'embed=1';
+}
+
 function setMapLink(link) {
   const changed = link !== mapLink;
   mapLink = link;
-  if (activeTab === 'map' && changed) el('map-frame').src = mapLink;
+  if (activeTab === 'map' && changed) el('map-frame').src = embedSrc(mapLink);
 }
 
 function setTab(tab) {
@@ -726,7 +790,7 @@ function setTab(tab) {
   el('page').classList.toggle('map-mode', tab === 'map');
   el('tab-btn-settings').classList.toggle('active', tab === 'settings');
   el('tab-btn-map').classList.toggle('active', tab === 'map');
-  el('map-frame').src = tab === 'map' && mapLink ? mapLink : 'about:blank';
+  el('map-frame').src = tab === 'map' && mapLink ? embedSrc(mapLink) : 'about:blank';
 }
 
 el('dash-tabs').addEventListener('click', (e) => {

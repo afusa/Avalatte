@@ -18,7 +18,7 @@
          next to the Avalatte title) — bump this on every release (matching
          the git tag, e.g. 0.0.8) or the update banner will either nag forever
          or never show. -->
-    <Version>0.0.8</Version>
+    <Version>0.1.1</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- No console window on launch — the tray icon is the visible presence
          instead. Launching from an existing terminal (e.g. `test-frame`)
@@ -47,11 +47,35 @@
          a new nested publish/publish/, compounding worse on every run
          (matches the publish*/ pattern .gitignore already uses). -->
     <DefaultItemExcludes>$(DefaultItemExcludes);publish*/**</DefaultItemExcludes>
+    <!-- Lets ManifestEmbeddedFileProvider resolve wwwroot/** by logical path
+         at runtime regardless of how the compiler mangles resource names. -->
+    <GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>
+    <!-- The Web SDK's separate "static web assets" feature would otherwise
+         still copy wwwroot/** into the output/publish folder as loose files
+         alongside the embedded copy (it's a distinct pipeline from the
+         Content item group above, driven by physical folder discovery, not
+         by what Content/EmbeddedResource items exist) — defeating the point
+         of embedding by leaving a second, driftable copy on disk. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="FuzzySharp" Version="2.0.2" />
     <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
+    <!-- The shared framework only carries the ManifestEmbeddedFileProvider
+         runtime type — the actual manifest-generation MSBuild target behind
+         GenerateEmbeddedFilesManifest ships in this package, not the shared
+         framework, so without it the property above is a silent no-op. -->
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="8.0.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- wwwroot and the zone list are embedded into the exe itself (rather
+         than shipped as loose files next to it) so that SelfUpdater's
+         swap-the-exe update covers UI and data changes too, not just code. -->
+    <Content Remove="wwwroot\**" />
+    <EmbeddedResource Include="wwwroot\**" />
+    <EmbeddedResource Include="..\..\data\zones.json" LogicalName="zones.json" />
   </ItemGroup>
 
 </Project>

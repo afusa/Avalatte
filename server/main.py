@@ -37,6 +37,13 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 # data applies to every room on this server, and it's not secret, so it stays
 # on disk (unlike room state below) and isn't password-gated.
 ZONES_PATH = Path(os.environ.get("AVALATTE_ZONES_PATH", "data/zones.json"))
+
+# The static Royal/Outlands connection graph (avalatte build-static-map) —
+# id-keyed, not name-keyed like ZONES_PATH, because several distinct zones
+# share a display name (e.g. "Smuggler's Den" appears dozens of times) and a
+# name-keyed graph would silently merge them. Served read-only, same
+# treatment as zones: not room-scoped, not secret.
+STATIC_CONNECTIONS_PATH = Path(os.environ.get("AVALATTE_STATIC_CONNECTIONS_PATH", "data/static_connections.json"))
 ROOM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 # How long a room is kept alive with zero open WebSockets before it's torn
@@ -47,6 +54,7 @@ ROOM_GRACE_SECONDS = 20
 app = FastAPI(title="Avalatte sync server")
 
 _zones_cache: list[dict] | None = None
+_static_connections_cache: dict | None = None
 
 # room -> {(zone_a, zone_b) sorted key -> connection dict}. In-memory only —
 # rooms are ephemeral, see module docstring.
@@ -125,6 +133,16 @@ def _load_zones() -> list[dict]:
     return _zones_cache
 
 
+def _load_static_connections() -> dict:
+    global _static_connections_cache
+    if _static_connections_cache is None:
+        if STATIC_CONNECTIONS_PATH.exists():
+            _static_connections_cache = json.loads(STATIC_CONNECTIONS_PATH.read_text(encoding="utf-8"))
+        else:
+            _static_connections_cache = {"nodes": {}, "anchors": []}
+    return _static_connections_cache
+
+
 def _room_neighbors(conns: dict[tuple[str, str], dict]):
     """Adjacency built from a room's live connections, as a `neighbors(zone)`
     callable plus the set of zones it covers — the same shape layout.py's
@@ -197,6 +215,11 @@ async def reload_zones():
     global _zones_cache
     _zones_cache = None
     return {"ok": True, "count": len(_load_zones())}
+
+
+@app.get("/static-connections")
+async def get_static_connections():
+    return _load_static_connections()
 
 
 @app.get("/rooms/{room}/layout")

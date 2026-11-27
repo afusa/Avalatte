@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<div class="page-body">
+<div class="page-body lookup-body">
   <header id="topbar">
     <a href="/" class="brand-link">
       <img class="brand-logo" src="/logo.png" alt="">
@@ -32,26 +32,28 @@
     </div>
   </header>
 
-  <main class="page-main">
-    <div class="page-wrap">
-      <div style="text-align:center">
-        <h1 class="section-title" data-i18n="lookup_title">Zone lookup</h1>
-        <p class="section-sub" data-i18n-html="lookup_sub">Search any Roads of Avalon zone for its chests and resource spots.<br>No room, no password, no install.</p>
-      </div>
-
-      <div class="lookup-search-wrap">
-        <div class="search-bar">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>
-          <input id="lookup-search" placeholder="Search a zone name…" autocomplete="off" autofocus data-i18n-placeholder="lookup_search_placeholder">
+  <div class="lookup-shell">
+    <main class="page-main">
+      <div class="page-wrap lookup-wrap">
+        <div style="text-align:center">
+          <h1 class="section-title" data-i18n="lookup_title">Zone lookup</h1>
+          <p class="section-sub" data-i18n-html="lookup_sub">Search any Roads of Avalon zone for its chests and resource spots.<br>No room, no password, no install.</p>
         </div>
-      </div>
 
-      <div id="lookup-hint" data-i18n="lookup_hint">Start typing a zone name to search.</div>
-      <div id="lookup-empty" hidden data-i18n="lookup_empty">No zones match that search.</div>
-      <div id="lookup-results"></div>
-      <div id="lookup-detail" hidden></div>
-    </div>
-  </main>
+        <div class="lookup-search-wrap">
+          <div class="search-bar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg>
+            <input id="lookup-search" placeholder="Search a zone name…" autocomplete="off" autofocus data-i18n-placeholder="lookup_search_placeholder">
+          </div>
+        </div>
+
+        <div id="lookup-hint" data-i18n="lookup_hint">Start typing a zone name to search.</div>
+        <div id="lookup-empty" hidden data-i18n="lookup_empty">No zones match that search.</div>
+        <div id="lookup-results"></div>
+      </div>
+    </main>
+    <aside id="lookup-detail" hidden></aside>
+  </div>
 </div>
 
 <script type="module" src="/i18n.js"></script>

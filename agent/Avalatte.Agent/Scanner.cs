@@ -158,12 +158,47 @@ public sealed class Scanner
         // 1. Current zone from the map-title region (only trust confident matches).
         using (var titleCrop = Capture.CropRectFraction(frame, Config.MapTitleRect))
         {
-            var titleLines = await _ocr.LinesAsync(titleCrop);
-            Zone? matched = null;
-            foreach (var line in titleLines)
+            var titleOcr = await _ocr.ReadAsync(titleCrop);
+            var titleLines = titleOcr.Lines;
+            var matched = Parsing.MatchMapTitleLines(Registry, titleLines, Config.ZoneMatchCutoff);
+
+            // Recovery pass: the normal whole-crop OCR failed to produce a
+            // confident match (often because the leading population-count
+            // and tier-numeral cluster confused Windows OCR's segmentation of
+            // the name itself). Find the tier numeral's own on-screen
+            // position — short, isolated text, which OCR reads reliably even
+            // when it mangles the name next to it — and re-OCR just
+            // everything past the zone-color logo that follows it, which is
+            // a much cleaner crop for the name+time alone. See LogoDetector
+            // for why the tier word's position (not just its color) is
+            // needed to find the right logo.
+            if (matched is null)
             {
-                matched = Parsing.MatchMapTitleLine(Registry, line, Config.ZoneMatchCutoff);
-                if (matched is not null) break;
+                RectangleF? tierRect = null;
+                foreach (var word in titleOcr.Words)
+                {
+                    if (!Parsing.IsTierWord(word.Text)) continue;
+                    tierRect = word.Rect;
+                    break;
+                }
+
+                if (tierRect is RectangleF tr)
+                {
+                    var searchFrom = (int)Math.Ceiling(tr.Right);
+                    var edge = LogoDetector.FindLogoRightEdge(titleCrop, searchFrom);
+                    if (edge is int x && x < titleCrop.Width - 10)
+                    {
+                        using var nameCrop = titleCrop.Clone(
+                            new Rectangle(x, 0, titleCrop.Width - x, titleCrop.Height), titleCrop.PixelFormat);
+                        var nameLines = await _ocr.LinesAsync(nameCrop);
+                        var nameMatch = Parsing.MatchMapTitleLines(Registry, nameLines, Config.ZoneMatchCutoff);
+                        if (nameMatch is not null)
+                        {
+                            matched = nameMatch;
+                            titleLines = nameLines; // so the debug dump reflects what actually matched
+                        }
+                    }
+                }
             }
 
             // Unlike the tooltip crop below, this fires on every read

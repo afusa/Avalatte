@@ -99,6 +99,20 @@ public class ZonesTests
     }
 
     [Fact]
+    public void Match_TolerantOfHyphenMisreadAsPeriod()
+    {
+        // Real report: Windows OCR read "Qiient-In-Tersom" as "Qiient.ln.Terso"
+        // at small HUD font sizes — every letter but one came through fine,
+        // but the two "-" -> "." misreads alone dropped the score from 90 to
+        // 77, just under the 82 cutoff.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Qiient-In-Tersom", Type = "TUNNEL_HIGH" },
+        });
+        Assert.Equal("Qiient-In-Tersom", registry.Match("Qiient.ln.Terso")?.Name);
+    }
+
+    [Fact]
     public void AmbiguousMatchIsRefused()
     {
         // Real Roads names often differ by one syllable; a mangled read that
@@ -112,6 +126,22 @@ public class ZonesTests
         // …but exact names still resolve to themselves.
         Assert.Equal("Settun-Odetum", registry.Match("Settun-Odetum")?.Name);
         Assert.Equal("Settun-Al-Odetum", registry.Match("Settun-Al-Odetum")?.Name);
+    }
+
+    [Fact]
+    public void AmbiguousMatchStaysRefusedWithPunctuationStripped()
+    {
+        // The punctuation-insensitive comparison added for the hyphen/period
+        // case above (Match_TolerantOfHyphenMisreadAsPeriod) must not weaken
+        // this guard — a real ambiguous OCR read ("Xedtos-EmImsum", scoring
+        // 89 vs "Xebos-Emimsum" and 90 vs "Xetitos-Emimsum") stays just as
+        // close together with "-" stripped from all three as it is unstripped.
+        var registry = new ZoneRegistry(new[]
+        {
+            new Zone { Name = "Xebos-Emimsum", Type = "TUNNEL_BLACK_LOW" },
+            new Zone { Name = "Xetitos-Emimsum", Type = "TUNNEL_BLACK_LOW" },
+        });
+        Assert.Null(registry.Match("Xedtos-EmImsum"));
     }
 
     [Fact]

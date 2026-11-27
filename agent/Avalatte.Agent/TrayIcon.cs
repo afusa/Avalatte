@@ -56,15 +56,32 @@ public sealed class TrayIcon
         _onToggleSounds = onToggleSounds;
     }
 
-    /// <summary>Loads the given .ico file, falling back to the stock system
-    /// icon if the path is missing or the file fails to load — a missing
-    /// custom icon shouldn't take the whole tray icon down with it.</summary>
+    /// <summary>Loads the given file's icon — an .exe's own baked-in
+    /// ApplicationIcon via System.Drawing, or a plain .ico via LoadImageW —
+    /// falling back to the stock system icon if the path is missing or
+    /// loading fails — a missing custom icon shouldn't take the whole tray
+    /// icon down with it.</summary>
     private IntPtr LoadTrayIcon()
     {
         if (_iconPath is not null && File.Exists(_iconPath))
         {
-            var loaded = LoadImageW(IntPtr.Zero, _iconPath, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE);
-            if (loaded != IntPtr.Zero) return loaded;
+            if (string.Equals(Path.GetExtension(_iconPath), ".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var icon = System.Drawing.Icon.ExtractAssociatedIcon(_iconPath);
+                    if (icon is not null) return icon.Handle;
+                }
+                catch
+                {
+                    // fall through to stock icon
+                }
+            }
+            else
+            {
+                var loaded = LoadImageW(IntPtr.Zero, _iconPath, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE);
+                if (loaded != IntPtr.Zero) return loaded;
+            }
         }
         return LoadIconW(IntPtr.Zero, IDI_APPLICATION);
     }

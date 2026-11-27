@@ -205,6 +205,11 @@ def merge_mapdata(zones: list[dict], mapdata: list[dict]) -> tuple[list[dict], C
     was found to be unreliable, so a marker instance is the unit of truth: one
     marker is one physically marked deposit, and a zone can have several for
     the same resource.
+
+    Roads templates (mapdata `_id` like "TNL-001") additionally get
+    `map_template` (which background tile image to show) and `map_markers`
+    (per-instance kind + position, for placing icons on that image) — other
+    zone kinds don't have a template image, so those fields are left off.
     """
     by_name = {z["name"].lower(): z for z in mapdata}
     stats: Counter = Counter()
@@ -220,16 +225,32 @@ def merge_mapdata(zones: list[dict], mapdata: list[dict]) -> tuple[list[dict], C
         chests: Counter = Counter()
         dungeons: Counter = Counter()
         resource_spots: Counter = Counter()
+        map_markers: list[dict] = []
+        template_id = source.get("_id", "")
+        is_road_template = bool(re.match(r"^TNL-\d+$", template_id))
         for marker in markers:
             name = marker.get("name", "")
+            kind = None
             if name in CHEST_MARKERS:
                 chests[CHEST_MARKERS[name]] += 1
+                kind = f"chest_{CHEST_MARKERS[name]}"
             elif name in DUNGEON_MARKERS:
                 dungeons[DUNGEON_MARKERS[name]] += 1
+                kind = f"dungeon_{DUNGEON_MARKERS[name]}"
             elif name in RESOURCE_MARKERS:
                 resource_spots[RESOURCE_MARKERS[name]] += 1
+                kind = f"resource_{RESOURCE_MARKERS[name].lower()}"
             elif "Chest" in name or "Dungeon" in name:
                 unknown[name] += 1
+            if kind and is_road_template:
+                map_markers.append({"kind": kind, "x": marker.get("posX", 0.0), "y": marker.get("posY", 0.0)})
+
+        if is_road_template:
+            zone["map_template"] = template_id
+            zone["map_markers"] = map_markers
+        else:
+            zone.pop("map_template", None)
+            zone.pop("map_markers", None)
 
         if resource_spots:
             zone["resource_spots"] = [

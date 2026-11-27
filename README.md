@@ -102,7 +102,6 @@ plain JSON file, hand-edited:
 | `zoneMatchCutoff` | fuzzy-match strictness 0–100 (default 82) |
 | `debug` | save each parsed tooltip crop + text to `debug/`, next to the exe |
 | `captureSounds` | play a system sound after every capture attempt — success vs. anything else (default `true`) — toggled via the speaker icon on the dashboard or the tray icon's right-click menu |
-| `zonesPath` | where the bundled zone list lives (default `data/zones.json`) |
 | `localPort` | port for the agent's own dashboard (default 8422) |
 
 ### Debugging a bad reading
@@ -201,6 +200,7 @@ python -m venv .venv
 .venv\Scripts\pip install -e .[server,dev]
 avalatte fetch-zones        # builds data/zones.json from ao-bin-dumps
 avalatte import-mapdata path\to\mapdata.json   # adds per-map chest data
+avalatte build-static-map path\to\saved-worldmap.htm   # builds the Royal/Outlands connection graph
 avalatte serve                    # same server as docker compose, run directly
 ```
 
@@ -210,6 +210,14 @@ avalatte serve                    # same server as docker compose, run directly
   markers from a `mapdata.json` (the marker export AVAMap-style tools use).
   The path is remembered after the first import, so `fetch-zones` re-applies
   it automatically — refreshing zone data never silently drops your chests.
+- `avalatte build-static-map <path>` — builds `data/static_connections.json`,
+  the fixed Royal/Outlands zone-connection graph behind Lookup's "Nearby"
+  panel and the live Map's faded static-context overlay. `<path>` is a saved
+  copy of a community world-map page (Ctrl+S, "Webpage, Complete") — there's
+  no stable API for this one, so it's a manual, occasional re-run rather
+  than something `fetch-zones` triggers automatically. Roads of Avalon are
+  deliberately not part of this graph: a tunnel's far end is randomized
+  every time, so a static dump has nothing fixed to record there.
 
 ## The web pages
 
@@ -217,10 +225,17 @@ Opening the server's URL in a browser lands on a Home page with a nav to
 **Lookup** (search any zone's chests/resources — no room or install needed,
 for people who just want to look things up), **Map**, and **Tutorial**.
 
+Zone detail on Lookup also shows "Nearby": the zone's direct Royal/Outlands
+neighbors and its hop distance to the nearest of the 5 royal capitals,
+Caerleon, or Brecilien (a "<City> Portal" zone counts as that city, not a
+separate place).
+
 Open `/map` (or click "Open the map") for the live shared map — it'll offer a
 room name/password prompt (non-blocking; you can still navigate elsewhere
 while it's up), so one Docker deployment can serve more than one guild/group,
-each in its own password-protected room.
+each in its own password-protected room. Any live zone that's also a real
+Royal/Outlands zone gets the same static context drawn faintly around it,
+plus a callout for whichever mapped zone is closest to a named hub.
 
 Pick a zone (search, or click a node) to center the graph on it; connected
 maps fan out in rings. The layout is a radial tree — each branch gets an arc
@@ -318,9 +333,11 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 ```
 
 Produces `publish/Avalatte.exe` (self-contained, ~33MB single file — no .NET
-install needed on the target machine) plus `publish/wwwroot/` (the
-dashboard). Copy `data/zones.json` into `publish/data/zones.json` before
-handing the folder to a guildmate.
+install needed on the target machine). The dashboard (`wwwroot/`) and the
+zone list (`data/zones.json`) are both embedded into the exe at build time
+(see the `EmbeddedResource` items in the csproj), so this one file is
+everything a guildmate needs — and a self-update (which only ever swaps the
+exe) always carries UI and zone-list changes with it too.
 
 Windows only — the agent uses the built-in Windows OCR engine
 (`Windows.Media.Ocr`) directly.
@@ -360,5 +377,6 @@ Layout:
   frontend (`server/static/`) and the pure-geometry graph layout
   (`server/layout.py`).
 - `avalatte/` — Python zone-data maintenance CLI (`fetch-zones`,
-  `import-mapdata`) and the `serve` wrapper around the server.
+  `import-mapdata`, `build-static-map`) and the `serve` wrapper around the
+  server.
 - `tests/` — Python tests for the above.

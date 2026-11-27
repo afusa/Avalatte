@@ -8,6 +8,7 @@ avalatte.json
 .pytest_cache/
 build/
 dist/
+scripts/
 
 # C# agent
 agent/**/bin/
@@ -15,3 +16,7 @@ agent/**/obj/
 agent/**/publish*/
 agent/**/avalatte-agent.json
 agent/**/debug/
+agent/**/*.zip
+
+# Local debug leftovers
+scratch_*.png

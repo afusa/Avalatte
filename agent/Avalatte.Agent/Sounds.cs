@@ -14,7 +14,7 @@ internal static class Sounds
     private const uint SND_ASYNC = 0x0001;
     private const uint SND_NODEFAULT = 0x0002;
 
-    public static void PlaySuccess() => Play("SystemAsterisk");
+    public static void PlaySuccess() => Play("SystemNotification");
     public static void PlayFailure() => Play("SystemHand");
 
     private static void Play(string alias)

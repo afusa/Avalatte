@@ -1,4 +1,5 @@
-"""Config for the remaining maintenance CLI (fetch-zones/import-mapdata/serve).
+"""Config for the remaining maintenance CLI (fetch-zones/import-mapdata/
+build-static-map/serve).
 
 Capture/sync live entirely in the C# agent (agent/) now — this Config class
 only exists for the zone-data build tooling, which still runs from Python.
@@ -26,6 +27,8 @@ class Config:
     # of the box — no `avalatte import-mapdata` needed. Re-applied after
     # every `fetch-zones`. Only override this to use a different export.
     mapdata_path: str = str(DATA_DIR / "mapdata.json")
+    # Royal/Outlands zone connection graph, built by `avalatte build-static-map`.
+    static_connections_path: str = str(DATA_DIR / "static_connections.json")
 
     @classmethod
     def load(cls, path: Path = CONFIG_PATH) -> "Config":

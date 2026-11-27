@@ -54,6 +54,46 @@ export function chestIsBig(kind) {
   return kind.endsWith('_big');
 }
 
+// resource_spots entries carry the raw marker name ("Ore", "Wood", ...) from
+// zonedata.RESOURCE_MARKERS, which is English-only — translate for display.
+export function resourceLabel(name) {
+  return t(`resource_${(name || '').toLowerCase()}`) || name;
+}
+
+// Zone map background tiles: one static image per Roads template id
+// (mapdata.json's `_id`, e.g. "TNL-100"), shared by every zone that rolls
+// that template — see [[avalatte-map-title-recognition]]/zonedata.py.
+export function mapTemplateSrc(templateId) {
+  return `/mapimages/${templateId}.webp`;
+}
+export const MAP_IMAGE_SIZE = 1024; // native px both axes; posX/posY share this scale
+
+// marker `kind` (as written by zonedata.merge_mapdata) -> overlay icon.
+// Big/small chests share one icon per class, just drawn larger.
+const ICON_FILES = {
+  chest_solo: 'green-chest.png', chest_solo_big: 'green-chest.png',
+  chest_group: 'blue-chest.png', chest_group_big: 'blue-chest.png',
+  chest_avalonian: 'avalonian-chest.png', chest_avalonian_big: 'avalonian-chest.png',
+  dungeon_solo: 'solo-dungeon.png',
+  dungeon_group: 'group-dungeon.png',
+  dungeon_avalonian: 'avalonian-dungeon.png',
+  resource_wood: 'wood.png',
+  resource_ore: 'ore.png',
+  resource_fiber: 'fiber.png',
+  resource_hide: 'hide.png',
+  resource_rock: 'stone.png',
+};
+export function mapMarkerIcon(kind) {
+  const file = ICON_FILES[kind];
+  return file ? { src: `/icons/${file}`, big: kind.endsWith('_big') } : null;
+}
+// Chest labels are keyed without the "chest_" prefix (see CHEST_LABEL_KEYS
+// above); resource/dungeon i18n keys already match the marker kind exactly.
+export function mapMarkerLabel(kind) {
+  if (kind.startsWith('chest_')) return chestLabel(kind.slice('chest_'.length));
+  return t(kind);
+}
+
 const ROADS_TYPE_LABEL_KEYS = {
   TUNNEL_ROYAL: 'road_tunnel_royal',
   TUNNEL_ROYAL_RED: 'road_tunnel_royal_red',
@@ -69,6 +109,25 @@ const ROADS_TYPE_LABEL_KEYS = {
   TUNNEL_DEEP_RAID: 'road_tunnel_deep_raid',
 };
 
+// Colors for the static-connections graph's own `cat` field (safe/yellow/
+// red/black/portal) — a coarser grouping than zoneMapColor's zone `type`
+// strings, since the graph already classifies each node itself.
+export const STATIC_CAT_COLORS = {
+  safe: MAP_ZONE_COLORS.blue,
+  yellow: MAP_ZONE_COLORS.yellow,
+  red: MAP_ZONE_COLORS.red,
+  black: MAP_ZONE_COLORS.black,
+  portal: '#e6c98b',
+};
+
+export function staticCatLabel(cat, q) {
+  if (cat === 'portal') return t('zone_black_portal');
+  if (cat === 'black') return q ? t('zone_black_quality', { n: q }) : t('zone_black');
+  if (cat === 'red') return t('zone_red');
+  if (cat === 'yellow') return t('zone_yellow');
+  return t('zone_blue');
+}
+
 export function zoneMapColor(type) {
   const t = (type || '').toUpperCase();
   if (t.startsWith('TUNNEL')) return 'road';
@@ -79,8 +138,13 @@ export function zoneMapColor(type) {
 }
 
 export function typeLabel(type) {
-  const key = ROADS_TYPE_LABEL_KEYS[(type || '').toUpperCase()];
+  const upper = (type || '').toUpperCase();
+  const key = ROADS_TYPE_LABEL_KEYS[upper];
   if (key) return t(key);
+  const blackQuality = upper.match(/^OPENPVP_BLACK_(\d+)$/);
+  if (blackQuality) return t('zone_black_quality', { n: blackQuality[1] });
+  if (upper === 'OPENPVP_RED') return t('zone_red');
+  if (upper === 'OPENPVP_YELLOW') return t('zone_yellow');
   return (type || '')
     .replace(/_/g, ' ')
     .replace(/\S+/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());

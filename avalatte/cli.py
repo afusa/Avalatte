@@ -1,8 +1,9 @@
 """Command-line entry point for the zone-data maintenance tools.
 
-  avalatte fetch-zones      - download the Albion zone list (ao-bin-dumps)
-  avalatte import-mapdata X - merge per-map chest markers from a mapdata.json
-  avalatte serve            - run the guild sync server
+  avalatte fetch-zones        - download the Albion zone list (ao-bin-dumps)
+  avalatte import-mapdata X   - merge per-map chest markers from a mapdata.json
+  avalatte build-static-map X - build the Royal/Outlands connection graph
+  avalatte serve              - run the guild sync server
 
 Capture/sync are handled entirely by the C# agent now (agent/) — this CLI is
 just what maintains data/zones.json and runs the server.
@@ -60,6 +61,18 @@ def cmd_import_mapdata(cfg: Config, args) -> int:
     return rc
 
 
+def cmd_build_static_map(cfg: Config, args) -> int:
+    """Build data/static_connections.json from a saved worldmap page."""
+    from .static_map import build_static_map
+
+    path = Path(args.path).expanduser()
+    if not path.is_absolute():
+        path = (CONFIG_PATH.parent / path).resolve()
+    if not path.exists():
+        sys.exit(f"No such file: {path}")
+    return build_static_map(path, Path(cfg.static_connections_path))
+
+
 def cmd_serve(cfg: Config, args) -> int:
     import uvicorn
 
@@ -74,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--from-file", help="build from an already-downloaded world.json")
     p = sub.add_parser("import-mapdata")
     p.add_argument("path", nargs="?", help="path to mapdata.json (remembered after first use)")
+    p = sub.add_parser("build-static-map")
+    p.add_argument("path", help="path to a saved worldmap .htm export")
     p = sub.add_parser("serve")
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=8420)
@@ -83,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     handler = {
         "fetch-zones": cmd_fetch_zones,
         "import-mapdata": cmd_import_mapdata,
+        "build-static-map": cmd_build_static_map,
         "serve": cmd_serve,
     }[args.command]
     return handler(cfg, args)

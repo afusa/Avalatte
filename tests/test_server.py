@@ -207,3 +207,30 @@ def test_rooms_endpoint_no_longer_exists():
     # endpoint is gone.
     resp = client.get("/rooms")
     assert resp.status_code == 404
+
+
+def _static_graph():
+    return {
+        "nodes": {
+            "1": {"name": "Martlock", "type": "PLAYERCITY_SAFEAREA_01", "cat": "safe", "q": None, "tier": 1, "neighbors": ["2"]},
+            "2": {"name": "Some Field", "type": "OPENPVP_YELLOW", "cat": "yellow", "q": None, "tier": 5, "neighbors": ["1"]},
+        },
+        "anchors": [{"id": "1", "name": "Martlock"}],
+    }
+
+
+def test_static_connections_endpoint_serves_the_graph(tmp_path, monkeypatch):
+    path = tmp_path / "static_connections.json"
+    path.write_text(json.dumps(_static_graph()), encoding="utf-8")
+    monkeypatch.setattr(server_main, "STATIC_CONNECTIONS_PATH", path)
+    monkeypatch.setattr(server_main, "_static_connections_cache", None)
+
+    resp = client.get("/static-connections")
+    assert resp.status_code == 200
+    assert resp.json() == _static_graph()
+
+
+def test_static_connections_missing_file_returns_empty_graph(tmp_path, monkeypatch):
+    monkeypatch.setattr(server_main, "STATIC_CONNECTIONS_PATH", tmp_path / "missing.json")
+    monkeypatch.setattr(server_main, "_static_connections_cache", None)
+    assert client.get("/static-connections").json() == {"nodes": {}, "anchors": []}

@@ -51,7 +51,6 @@ public sealed class AgentConfig
     // same tier as Debug above.
     public bool CaptureSounds { get; set; } = true;
 
-    public string ZonesPath { get; set; } = "data/zones.json";
     public int LocalPort { get; set; } = 8422;
 
     // --- paths ---
@@ -117,11 +116,8 @@ public sealed class AgentConfig
         cfg.CaptureHotkey = S("capture_hotkey", cfg.CaptureHotkey);
         cfg.ZoneMatchCutoff = I("zone_match_cutoff", cfg.ZoneMatchCutoff);
         cfg.Debug = B("debug", cfg.Debug);
-        // Deliberately NOT migrating zones_path: the old value is an
-        // absolute path into the Python app's own install directory, which
-        // won't exist wherever this agent ends up installed. The new
-        // default ("data/zones.json" next to this exe) is what the agent's
-        // own bundled/co-located copy should live at instead.
+        // zones_path isn't migrated at all — the zone list is embedded into
+        // this exe now (see ZoneRegistry.Load), not a configurable path.
 
         if (root.TryGetProperty("map_title_rect", out var rect) && rect.ValueKind == JsonValueKind.Array && rect.GetArrayLength() == 4)
         {

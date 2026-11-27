@@ -1,6 +1,6 @@
 .venv/
-# data/zones.json is deliberately NOT excluded — the Dockerfile bakes it in
-# as the web UI's zone list (see COPY data/zones.json). Only the other two
+# data/zones.json and data/static_connections.json are deliberately NOT
+# excluded — the Dockerfile bakes both in (see its COPY lines). The other
 # files under data/ are irrelevant to the server image.
 data/graph.json
 data/mapdata.json

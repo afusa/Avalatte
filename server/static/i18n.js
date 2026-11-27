@@ -143,7 +143,7 @@ const dict = {
     step2_text: 'Unzip the download and run <code>Avalatte.exe</code> — it sits quietly in the system tray, no console window. First launch walks you through picking a display name, then Calibrate: a countdown gives you time to switch to the game and hold still on a normal gameplay screen (the current-zone name shows there, no need to open the map), then it screenshots and lets you drag a box around it.',
     step2_note: 'Redo Calibrate any time from the dashboard (left-click the tray icon) if readings stop working after a resolution or UI-scale change.',
     step3_title: 'Configure your room',
-    step3_text: "On the dashboard's Room card, enter your guild's room name and password — get both from whoever hosts your server (whoever pushes or views a room first is the one who sets its password) — and hit Save.",
+    step3_text: "First launch asks for this as its third step (you can skip it and come back later). A room is a shared map: everyone using the same room name and password sees each other's captures live. Get both from whoever hosts your guild's room — whoever pushes or views a room first is the one who sets its password — or pick a new name and password to start one yourself. Enter them on the dashboard's Room card and hit Save any time you need to join or change rooms.",
     step4_title: 'Capture while you play',
     step4_text: 'In Albion (borderless or windowed, not exclusive fullscreen): open the world map, hover a portal, and press <code>F9</code>. That\'s it — one frame is grabbed, OCR\'d, and pushed to your guild\'s shared map. "Capture Now" on the dashboard does the same thing without needing to be at the keyboard mid-game.',
     step4_note: 'Capture is manual only, on purpose — nothing ever reads your screen until you press the hotkey. No background scanning loop, no packet sniffing, no memory reading.',
@@ -157,6 +157,10 @@ const dict = {
     chest_solo_big: 'Big solo chest',
     chest_solo_reg: 'Solo chest',
 
+    dungeon_solo: 'Solo dungeon',
+    dungeon_group: 'Group dungeon',
+    dungeon_avalonian: 'Avalonian dungeon',
+
     road_tunnel_royal: 'Royal road (blue-zone portals)',
     road_tunnel_royal_red: 'Royal road (red-zone portals)',
     road_tunnel_low: 'Roads — low',
@@ -169,6 +173,19 @@ const dict = {
     road_tunnel_hideout_deep: 'Deep roads — hideout zone',
     road_tunnel_deep: 'Deep roads',
     road_tunnel_deep_raid: 'Deep roads — raid',
+
+    zone_black_quality: 'Black zone — Quality {n}',
+    zone_red: 'Red zone',
+    zone_yellow: 'Yellow zone',
+    zone_black_portal: 'Black zone portal',
+
+    nearby_title: 'Nearby',
+    n_hop_from: '{n} hop from {hub}',
+    n_hops_from: '{n} hops from {hub}',
+    this_is_a_hub: '{name} is a transport hub.',
+    not_connected_to_hub: 'Not connected to a named hub.',
+    static_map_note: 'Faded dots: static neighbors, 1 hop out.',
+    static_map_note_detail: "Faded dots show each zone's static Royal/Outlands neighbors, one hop out. Roads of Avalon aren't shown — their far end is different every time.",
 
     resource_fiber: 'Fiber',
     resource_hide: 'Hide',
@@ -312,7 +329,7 @@ const dict = {
     step2_text: 'Décompresse le téléchargement et lance <code>Avalatte.exe</code> — il reste discrètement dans la barre des tâches, sans fenêtre de console. Le premier lancement te guide pour choisir un nom affiché, puis Calibrer : un compte à rebours te laisse le temps de passer sur le jeu et de rester immobile sur un écran de jeu normal (le nom de la zone actuelle y est affiché, pas besoin d’ouvrir la carte), puis il prend une capture et te laisse tracer un cadre autour.',
     step2_note: 'Refais Calibrer à tout moment depuis le tableau de bord (clic gauche sur l’icône de la barre des tâches) si les lectures s’arrêtent après un changement de résolution ou d’échelle d’interface.',
     step3_title: 'Configurer ton salon',
-    step3_text: 'Sur la carte Salon du tableau de bord, entre le nom et le mot de passe du salon de ta guilde — demande les deux à celui qui héberge ton serveur (la première personne à pousser ou consulter un salon en définit le mot de passe) — puis clique sur Enregistrer.',
+    step3_text: "Le premier lancement te le demande comme troisième étape (tu peux passer et y revenir plus tard). Un salon est une carte partagée : tout le monde utilisant le même nom et mot de passe de salon voit les captures des autres en direct. Demande les deux à celui qui héberge le salon de ta guilde — la première personne à pousser ou consulter un salon en définit le mot de passe — ou choisis un nouveau nom et mot de passe pour en créer un toi-même. Entre-les sur la carte Salon du tableau de bord et clique sur Enregistrer chaque fois que tu dois rejoindre ou changer de salon.",
     step4_title: 'Capturer en jouant',
     step4_text: 'Dans Albion (fenêtré sans bordure ou fenêtré, pas plein écran exclusif) : ouvre la carte du monde, survole un portail, et appuie sur <code>F9</code>. C’est tout — une image est capturée, lue par OCR, et envoyée à la carte partagée de ta guilde. « Capturer maintenant » sur le tableau de bord fait la même chose sans avoir besoin d’être au clavier en pleine partie.',
     step4_note: 'La capture est manuelle uniquement, volontairement — rien ne lit jamais ton écran avant que tu appuies sur le raccourci. Pas de boucle de scan en arrière-plan, pas d’analyse de paquets, pas de lecture mémoire.',
@@ -326,6 +343,10 @@ const dict = {
     chest_solo_big: 'Grand coffre solo',
     chest_solo_reg: 'Coffre solo',
 
+    dungeon_solo: 'Donjon solo',
+    dungeon_group: 'Donjon de groupe',
+    dungeon_avalonian: 'Donjon avalonien',
+
     road_tunnel_royal: 'Route royale (portails zone bleue)',
     road_tunnel_royal_red: 'Route royale (portails zone rouge)',
     road_tunnel_low: 'Routes — faible',
@@ -338,6 +359,19 @@ const dict = {
     road_tunnel_hideout_deep: 'Routes profondes — zone de repaire',
     road_tunnel_deep: 'Routes profondes',
     road_tunnel_deep_raid: 'Routes profondes — raid',
+
+    zone_black_quality: 'Zone noire — Qualité {n}',
+    zone_red: 'Zone rouge',
+    zone_yellow: 'Zone jaune',
+    zone_black_portal: 'Portail de zone noire',
+
+    nearby_title: 'À proximité',
+    n_hop_from: '{n} saut de {hub}',
+    n_hops_from: '{n} sauts de {hub}',
+    this_is_a_hub: '{name} est un point de transport majeur.',
+    not_connected_to_hub: 'Non connectée à un point de transport majeur.',
+    static_map_note: 'Points estompés : zones voisines, à un saut.',
+    static_map_note_detail: 'Les points estompés montrent les zones royales/Terres Perdues voisines de chaque zone, à un saut. Les Routes d’Avalon n’apparaissent pas — leur sortie change à chaque fois.',
 
     resource_fiber: 'Fibre',
     resource_hide: 'Peau',
