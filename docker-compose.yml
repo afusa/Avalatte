@@ -1,12 +1,15 @@
-# Deployable as-is as a Portainer "Repository" stack (Portainer builds the
-# image from this repo's Dockerfile). The public URL is served through a
-# Cloudflare Tunnel whose public hostname points at this container's port
-# 8420. The web UI picks ws:// vs wss:// from the page's own protocol, so
-# nothing here needs to know the public hostname.
+# Portainer stack. The image is built by GitHub Actions
+# (.github/workflows/docker.yml) and pulled from GHCR, because Portainer
+# can't run compose builds itself. To build locally instead:
+#   docker build -t ghcr.io/afusa/avalatte:latest .
+#
+# The public URL is served through a Cloudflare Tunnel whose public hostname
+# points at this container's port 8420. The web UI picks ws:// vs wss:// from
+# the page's own protocol, so nothing here needs to know the public hostname.
 services:
   avalatte-server:
-    build: .
-    image: avalatte-server:latest
+    image: ghcr.io/afusa/avalatte:latest
+    pull_policy: always
     container_name: avalatte-server
     ports:
       - "8420:8420"

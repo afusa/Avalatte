@@ -1,0 +1,42 @@
+# Builds the server image on every push to main and publishes it to
+# ghcr.io/afusa/avalatte. Portainer can't run BuildKit builds through its
+# own Docker API proxy ("listing workers for Build ... frame too large"),
+# so the stack just pulls this prebuilt image instead of building it.
+name: docker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - server/**
+      - data/zones.json
+      - data/static_connections.json
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/afusa/avalatte:latest
+            ghcr.io/afusa/avalatte:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

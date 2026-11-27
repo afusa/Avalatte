@@ -29,7 +29,7 @@ though this tool never reads memory or sends input.
 ```
 git clone <this repo>
 cd Avalatte
-docker compose up -d --build
+docker compose up -d   # pulls ghcr.io/afusa/avalatte:latest
 ```
 
 **Everyone else** (per player):
@@ -174,7 +174,7 @@ The server has no dependency on the agent (`Dockerfile` only installs
 FastAPI/uvicorn), so it's a small, self-contained image:
 
 ```
-docker compose up -d --build
+docker compose up -d   # pulls ghcr.io/afusa/avalatte:latest
 ```
 
 No secrets to configure — auth is per-room passwords, set by whoever uses a
