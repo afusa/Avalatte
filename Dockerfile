@@ -1,19 +1,27 @@
-# Avalatte guild sync server. Just FastAPI/uvicorn — the desktop app's
-# screen-capture and OCR dependencies (PySide6, opencv, mss, winocr) live in
-# the top-level pyproject.toml but are irrelevant here and deliberately not
-# installed, so this image stays small.
+# Avalatte sync server. Just FastAPI/uvicorn — the capture agent is a
+# separate C#/.NET program (agent/) and the zone-data CLI (avalatte/) only
+# runs on a maintainer's machine, so neither is part of this image.
 FROM python:3.13-slim
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir fastapi "uvicorn[standard]"
+# Installed from a pinned list, and before the source is copied, so code-only
+# changes reuse this layer instead of reinstalling everything.
+COPY server/requirements.txt ./server/requirements.txt
+RUN pip install --no-cache-dir -r server/requirements.txt
+
+# Runs as an unprivileged user: the server only reads its own files and
+# keeps everything else in memory, so it never needs root.
+RUN useradd --system --no-create-home --uid 10001 avalatte
 
 COPY server/ ./server/
 # The zone list the web UI reads for search/detail/Add-Connection (chest and
 # resource data included, already merged by `avalatte import-mapdata`) —
 # baked in as starter data, same as the desktop build does. Re-running
 # `avalatte fetch-zones` and rebuilding the image picks up a refresh; so does
-# mounting a newer file over AVALATTE_ZONES_PATH and calling POST /zones/reload.
+# mounting a newer file over AVALATTE_ZONES_PATH and calling POST /zones/reload
+# (only enabled when AVALATTE_ADMIN_TOKEN is set — send it as the
+# X-Avalatte-Admin-Token header).
 COPY data/zones.json ./data/zones.json
 # The Royal/Outlands connection graph (avalatte build-static-map) behind
 # Lookup's "Nearby" panel and the live Map's static-context overlay. Without
@@ -28,6 +36,14 @@ COPY data/static_connections.json ./data/static_connections.json
 ENV PYTHONPATH=/app
 
 EXPOSE 8420
+
+USER avalatte
+
+# Lets Docker/Portainer mark a hung server unhealthy (and `restart:
+# unless-stopped` stacks show it) rather than only noticing a crashed one.
+# Uses the image's own Python, so no curl/wget needs installing.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8420/healthz', timeout=4)"]
 
 # Rooms (connections, presence, passwords) are in-memory only and temporary
 # by design — see server/main.py's module docstring — so there's nothing

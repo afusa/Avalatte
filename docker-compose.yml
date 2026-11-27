@@ -13,4 +13,14 @@ services:
     container_name: avalatte-server
     ports:
       - "8420:8420"
+    environment:
+      # Behind the tunnel every request arrives from cloudflared's own
+      # address, so wrong-password rate limiting has to key on the real
+      # client IP Cloudflare forwards instead — otherwise one guesser would
+      # lock every player out at once. Only trustworthy while port 8420 isn't
+      # reachable from the internet except through the tunnel; if it is,
+      # anyone can put any value in this header.
+      AVALATTE_CLIENT_IP_HEADER: CF-Connecting-IP
+      # Uncomment (and pick a long random value) to enable POST /zones/reload.
+      # AVALATTE_ADMIN_TOKEN: change-me
     restart: unless-stopped

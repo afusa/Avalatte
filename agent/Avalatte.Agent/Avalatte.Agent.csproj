@@ -76,6 +76,10 @@
     <Content Remove="wwwroot\**" />
     <EmbeddedResource Include="wwwroot\**" />
     <EmbeddedResource Include="..\..\data\zones.json" LogicalName="zones.json" />
+    <!-- The i18n engine is shared with the server's web pages: one source
+         file in server/static, served by the dashboard as /i18n-core.js
+         (Link sets the path the embedded-files manifest records it under). -->
+    <EmbeddedResource Include="..\..\server\static\i18n-core.js" Link="wwwroot\i18n-core.js" />
   </ItemGroup>
 
 </Project>

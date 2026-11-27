@@ -46,10 +46,27 @@ public class ScannerTests
         var sync = new FakeSync();
         var scanner = MakeScanner(sync);
         scanner.Status.CurrentZone = "Zonea";
+        scanner.Status.CurrentZoneSeenAt = DateTimeOffset.UtcNow;
 
         await scanner.MaybeHeartbeatPresenceAsync();
 
         Assert.Equal(new[] { "Zonea" }, sync.PresenceCalls);
+    }
+
+    [Fact]
+    public async Task Heartbeat_StopsOnceTheZoneReadingIsStale()
+    {
+        // Captured once long ago, then moved on without capturing again —
+        // re-announcing that old zone as "seen now" would mislead guildmates.
+        var sync = new FakeSync();
+        var scanner = MakeScanner(sync);
+        scanner.Status.CurrentZone = "Zonea";
+        scanner.Status.CurrentZoneSeenAt =
+            DateTimeOffset.UtcNow - Scanner.PresenceHeartbeatMaxZoneAge - TimeSpan.FromMinutes(1);
+
+        await scanner.MaybeHeartbeatPresenceAsync();
+
+        Assert.Empty(sync.PresenceCalls);
     }
 
     [Fact]
@@ -58,6 +75,7 @@ public class ScannerTests
         var sync = new FakeSync();
         var scanner = MakeScanner(sync);
         scanner.Status.CurrentZone = "Zonea";
+        scanner.Status.CurrentZoneSeenAt = DateTimeOffset.UtcNow;
 
         await scanner.MaybeHeartbeatPresenceAsync();
         await scanner.MaybeHeartbeatPresenceAsync(); // immediately again: too soon

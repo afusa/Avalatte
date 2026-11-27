@@ -143,7 +143,9 @@ function setRoom(room) {
   localStorage.setItem(LS_ROOM, room);
   const url = new URL(location.href);
   url.searchParams.set('room', room);
-  url.searchParams.delete('password'); // don't leave a room password sitting in the address bar/history
+  // Don't leave a room password sitting in the address bar/history.
+  url.searchParams.delete('password');
+  url.hash = '';
   history.replaceState(null, '', url);
   el('room-pill-name').textContent = room;
   el('conn-status-text').textContent = t('reconnecting');
@@ -187,7 +189,11 @@ el('room-join').addEventListener('click', async () => {
 async function autoJoin() {
   const params = new URLSearchParams(location.search);
   const urlRoom = params.get('room') || '';
-  const urlPassword = params.get('password');
+  // Preferred in the #fragment, which browsers never send to the server (so
+  // it stays out of access logs); ?password= is still read so links from
+  // older agent builds keep working.
+  const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const urlPassword = hashParams.get('password') || params.get('password');
   const preferred = (urlRoom || localStorage.getItem(LS_ROOM) || '').trim().toLowerCase();
   renderRoomList();
 
@@ -223,20 +229,36 @@ function connectWebSocket() {
     state.ws.close();
   }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const url = `${proto}://${location.host}/rooms/${encodeURIComponent(state.room)}/ws?password=${encodeURIComponent(state.roomPassword)}`;
+  // The password goes in the first message, not the URL — a URL (query
+  // string included) ends up in the server's and any proxy's access logs.
+  const url = `${proto}://${location.host}/rooms/${encodeURIComponent(state.room)}/ws`;
   const ws = new WebSocket(url);
   state.ws = ws;
   ws.onopen = () => {
-    state.wsBackoff = 1000;
-    setConnStatus(true);
+    ws.send(JSON.stringify({ type: 'auth', password: state.roomPassword }));
   };
-  ws.onmessage = () => refreshAll();
-  ws.onclose = () => {
-    setConnStatus(false);
-    if (state.ws === ws) {
-      setTimeout(() => { if (state.room) connectWebSocket(); }, state.wsBackoff);
-      state.wsBackoff = Math.min(state.wsBackoff * 2, 30000);
+  ws.onmessage = (ev) => {
+    let msg = null;
+    try { msg = JSON.parse(ev.data); } catch { /* not JSON — treat as a plain update ping */ }
+    if (msg && msg.type === 'ready') {
+      state.wsBackoff = 1000;
+      setConnStatus(true);
     }
+    refreshAll();
+  };
+  ws.onclose = (ev) => {
+    setConnStatus(false);
+    if (state.ws !== ws) return;
+    if (ev.code === 4003) {
+      // Password refused — retrying with the same one would only rack up
+      // failed attempts (the server rate-limits those). A REST refresh hits
+      // the same 403 and reopens the room dialog instead.
+      state.ws = null;
+      doRefresh();
+      return;
+    }
+    setTimeout(() => { if (state.room) connectWebSocket(); }, state.wsBackoff);
+    state.wsBackoff = Math.min(state.wsBackoff * 2, 30000);
   };
   ws.onerror = () => ws.close();
 }

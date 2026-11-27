@@ -1,12 +1,10 @@
-// Lightweight i18n for the local dashboard. Plain script (not a module,
-// since app.js is loaded as one too) exposing t()/setLang()/getLang() on
-// window. Language is auto-detected from the browser on first load, then
-// remembered in localStorage once the user picks one explicitly.
+// String table for the local dashboard. The engine (detection, fallback,
+// applying data-i18n* attributes) is i18n-core.js, shared with the server's
+// pages and embedded into the exe from server/static (see the csproj). Plain
+// script (not a module, since app.js is loaded as one too) exposing
+// t()/setLang()/getLang() on window.
 
 (function () {
-  const STORAGE_KEY = 'avalatte:lang';
-  const SUPPORTED = ['en', 'fr'];
-
   const dict = {
     en: {
       lang_name: 'English',
@@ -94,6 +92,8 @@
       room_password_placeholder: 'Room password',
       save: 'Save',
       server_line: 'Server {url} {reachable} · pushing to room "{room}"',
+      custom_server: 'Custom server',
+      custom_server_title: 'serverUrl in avalatte-agent.json points this agent at a server other than the public one. Remove it to go back to the default.',
       profile_saved: 'Saved — room "{room}".',
 
       manual_capture: 'Manual capture',
@@ -216,6 +216,8 @@
       room_password_placeholder: 'Mot de passe du salon',
       save: 'Enregistrer',
       server_line: 'Serveur {url} {reachable} · envoi vers le salon « {room} »',
+      custom_server: 'Serveur personnalisé',
+      custom_server_title: 'Le serverUrl de avalatte-agent.json dirige cet agent vers un autre serveur que le serveur public. Supprimez-le pour revenir au serveur par défaut.',
       profile_saved: 'Enregistré — salon « {room} ».',
 
       manual_capture: 'Capture manuelle',
@@ -254,60 +256,11 @@
     },
   };
 
-  function detectLang() {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored && SUPPORTED.includes(stored)) return stored;
-    const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
-    for (const l of langs) {
-      const base = (l || '').slice(0, 2).toLowerCase();
-      if (SUPPORTED.includes(base)) return base;
-    }
-    return 'en';
-  }
+  const i18n = window.AvalatteI18n.createI18n(dict);
 
-  let currentLang = detectLang();
-
-  function t(key, params) {
-    let str = (dict[currentLang] && dict[currentLang][key]) || dict.en[key] || key;
-    if (params) {
-      for (const k of Object.keys(params)) str = str.split(`{${k}}`).join(params[k]);
-    }
-    return str;
-  }
-
-  function applyStaticTranslations() {
-    document.documentElement.lang = currentLang;
-    document.querySelectorAll('[data-i18n]').forEach((elm) => {
-      elm.textContent = t(elm.dataset.i18n);
-    });
-    document.querySelectorAll('[data-i18n-placeholder]').forEach((elm) => {
-      elm.placeholder = t(elm.dataset.i18nPlaceholder);
-    });
-    document.querySelectorAll('[data-i18n-title]').forEach((elm) => {
-      elm.title = t(elm.dataset.i18nTitle);
-    });
-    document.querySelectorAll('.lang-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.lang === currentLang);
-    });
-    document.dispatchEvent(new CustomEvent('i18nchange'));
-  }
-
-  function setLang(lang) {
-    if (!SUPPORTED.includes(lang)) return;
-    currentLang = lang;
-    localStorage.setItem(STORAGE_KEY, lang);
-    applyStaticTranslations();
-  }
-
-  function getLang() {
-    return currentLang;
-  }
-
-  window.t = t;
-  window.setLang = setLang;
-  window.getLang = getLang;
-  window.I18N_SUPPORTED = SUPPORTED;
-  window.applyI18n = applyStaticTranslations;
-
-  document.addEventListener('DOMContentLoaded', applyStaticTranslations);
+  window.t = i18n.t;
+  window.setLang = i18n.setLang;
+  window.getLang = i18n.getLang;
+  window.I18N_SUPPORTED = i18n.SUPPORTED;
+  window.applyI18n = i18n.applyStaticTranslations;
 })();

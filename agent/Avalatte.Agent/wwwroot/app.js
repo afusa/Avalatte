@@ -159,12 +159,15 @@ function renderDash(status) {
     reachable: status.serverReachable ? t('reachable') : t('unreachable'),
     room: status.room,
   });
+  el('custom-server-badge').hidden = !status.customServer;
 
   // Carrying the password in the link means the browser lands straight on
   // the room instead of prompting — the web page scrubs it from the address
   // bar as soon as the join succeeds (see setRoom() in server/static/app.js).
+  // The password rides in the #fragment, which browsers never send to the
+  // server — a ?query would land in the server's and proxy's access logs.
   const shareLink = status.roomPassword
-    ? `${status.serverUrl}/map?room=${encodeURIComponent(status.room)}&password=${encodeURIComponent(status.roomPassword)}`
+    ? `${status.serverUrl}/map?room=${encodeURIComponent(status.room)}#password=${encodeURIComponent(status.roomPassword)}`
     : `${status.serverUrl}/map?room=${encodeURIComponent(status.room)}`;
   el('open-shared-map').href = shareLink;
   el('share-discord').dataset.link = shareLink;
@@ -774,7 +777,11 @@ let mapLink = '';
 // and should keep its topbar, would end up sharing this same URL.
 function embedSrc(link) {
   if (!link) return 'about:blank';
-  return link + (link.includes('?') ? '&' : '?') + 'embed=1';
+  // Via URL rather than string-appending, so embed=1 lands in the query and
+  // not after the #password fragment.
+  const url = new URL(link);
+  url.searchParams.set('embed', '1');
+  return url.toString();
 }
 
 function setMapLink(link) {

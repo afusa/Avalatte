@@ -15,6 +15,9 @@ agent/**/bin/
 agent/**/obj/
 agent/**/publish*/
 agent/**/avalatte-agent.json
+agent/**/avalatte-agent.json.*
+agent/**/avalatte-crash.log
+agent/**/Avalatte.update-ok
 agent/**/debug/
 agent/**/*.zip
 

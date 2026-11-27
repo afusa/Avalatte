@@ -31,10 +31,17 @@ public sealed class UpdateChecker
     // existed.
     private const string ExeAssetName = "Avalatte.exe";
 
+    // Published next to the exe (see "Releasing" in the README). In-app
+    // update is only offered when both are present: SelfUpdater won't swap
+    // in a build it can't verify, so a release missing this falls back to the
+    // plain "Download update" link.
+    private const string ChecksumAssetName = "Avalatte.exe.sha256";
+
     public bool Available { get; private set; }
     public string? LatestVersion { get; private set; }
     public string? UpdateUrl { get; private set; }
     public string? DownloadUrl { get; private set; }
+    public string? ChecksumUrl { get; private set; }
 
     public async Task CheckAsync()
     {
@@ -55,9 +62,16 @@ public sealed class UpdateChecker
             Available = true;
             LatestVersion = tag;
             UpdateUrl = release.HtmlUrl;
-            DownloadUrl = release.Assets?
-                .FirstOrDefault(a => string.Equals(a.Name, ExeAssetName, StringComparison.OrdinalIgnoreCase))?
+            string? Asset(string name) => release.Assets?
+                .FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))?
                 .BrowserDownloadUrl;
+            var exe = Asset(ExeAssetName);
+            var checksum = Asset(ChecksumAssetName);
+            if (exe is not null && checksum is not null)
+            {
+                DownloadUrl = exe;
+                ChecksumUrl = checksum;
+            }
         }
         catch (Exception)
         {

@@ -36,7 +36,10 @@ internal record StatusResponse(
     bool UpdateDownloading,
     bool UpdateReady,
     string? UpdateError,
-    bool CaptureSounds);
+    bool CaptureSounds,
+    // True when serverUrl in the config points somewhere other than the
+    // public server — flagged on the dashboard so it's never invisible.
+    bool CustomServer);
 
 // One outcome per manual capture (hotkey press or "Capture Now" click) — the
 // agent never polls, so this is a short, meaningful log rather than noise.

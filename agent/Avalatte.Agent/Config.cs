@@ -4,21 +4,35 @@ using System.Text.Json.Serialization;
 namespace Avalatte.Agent;
 
 /// <summary>
-/// Local agent configuration. Server address is still a plain, settable
-/// field here (same as PlayerName/Room) — there's just no in-app "Connect to
-/// a different server" dialog, and no solo/read-only mode: the agent always
-/// captures and always pushes to this one configured server.
+/// Local agent configuration. No solo/read-only mode: the agent always
+/// captures and always pushes to one server — the public one by default, or
+/// a self-hosted one set by hand in the config file (see ServerUrlOverride).
 /// </summary>
 public sealed class AgentConfig
 {
     public string PlayerName { get; set; } = "";
 
-    // Fixed, not just defaulted: this is the one guild server, full stop —
-    // no in-app picker, and (below) not something a stale legacy config can
-    // override on migration either.
-    public const string FixedServerUrl = "https://map.afusaandco.com";
+    // The public server everyone uses unless they self-host.
+    public const string DefaultServerUrl = "https://map.afusaandco.com";
 
-    public string ServerUrl { get; set; } = FixedServerUrl;
+    /// <summary>"serverUrl" in the config file: a self-hosted server to push
+    /// to instead of DefaultServerUrl. Deliberately hand-edit-only — there's
+    /// no dashboard field for it, so a guildmate can't casually be talked
+    /// into pointing their agent (and their room password) at someone else's
+    /// server, and the dashboard flags it whenever it's set (see
+    /// IsCustomServer). Only written back to the file when set, so a future
+    /// change to DefaultServerUrl reaches everyone who never overrode it.
+    /// Normalized/validated on Load — see NormalizeServerUrl.</summary>
+    [JsonPropertyName("serverUrl")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ServerUrlOverride { get; set; }
+
+    [JsonIgnore]
+    public string ServerUrl => ServerUrlOverride ?? DefaultServerUrl;
+
+    [JsonIgnore]
+    public bool IsCustomServer => ServerUrlOverride is not null;
+
     public string Room { get; set; } = "default";
     // Rooms aren't publicly readable: whoever's first to push to/view a room
     // sets its password on the server, and everyone after has to match it.
@@ -59,17 +73,102 @@ public sealed class AgentConfig
     public static string ConfigPath => Path.Combine(AppRoot, "avalatte-agent.json");
     public static string DebugDir => Path.Combine(AppRoot, "debug");
 
+    // Problems Load fixed up on its own (an unreadable file set aside, an
+    // invalid serverUrl ignored) — surfaced on the dashboard's error list so
+    // they aren't silent.
+    public static IReadOnlyList<string> LoadWarnings { get; private set; } = Array.Empty<string>();
+
+    private static readonly object SaveGate = new();
+
     public static AgentConfig Load()
+    {
+        var warnings = new List<string>();
+        LoadWarnings = warnings;
+        var cfg = LoadOrCreate(warnings);
+        cfg.ApplyServerUrlRules(warnings);
+        return cfg;
+    }
+
+    /// <summary>Normalizes ServerUrlOverride, or drops it (back to the default
+    /// server) with a warning when it isn't a usable server address.</summary>
+    internal void ApplyServerUrlRules(List<string> warnings)
+    {
+        if (ServerUrlOverride is null) return;
+        if (string.IsNullOrWhiteSpace(ServerUrlOverride))
+        {
+            ServerUrlOverride = null; // blank just means "the default"
+            return;
+        }
+        var normalized = NormalizeServerUrl(ServerUrlOverride);
+        if (normalized is null)
+        {
+            warnings.Add(
+                $"serverUrl \"{ServerUrlOverride}\" in the config isn't a usable server address " +
+                $"(https://host, or http:// only for this PC or a LAN IP) - using {DefaultServerUrl} instead.");
+            ServerUrlOverride = null;
+            return;
+        }
+        // Spelling out the default (as every config file written before
+        // serverUrl became optional does) is the same as not overriding it.
+        ServerUrlOverride = string.Equals(normalized, DefaultServerUrl, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : normalized;
+    }
+
+    /// <summary>Returns the server's origin ("https://host[:port]") or null
+    /// if `raw` isn't acceptable. The server's API lives at the root, so a
+    /// path, query or credentials in the URL are rejected rather than
+    /// silently dropped. Plain http is allowed only where the room password
+    /// can't cross the internet in clear text: this PC, or a private-network
+    /// IP address.</summary>
+    internal static string? NormalizeServerUrl(string raw)
+    {
+        if (!Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri)) return null;
+        if (uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.UserInfo.Length > 0)
+            return null;
+        var ok = uri.Scheme == Uri.UriSchemeHttps
+            || (uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || IsPrivateIPv4(uri.Host)));
+        return ok ? uri.GetLeftPart(UriPartial.Authority) : null;
+    }
+
+    private static bool IsPrivateIPv4(string host)
+    {
+        if (!System.Net.IPAddress.TryParse(host, out var ip)
+            || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            return false;
+        var b = ip.GetAddressBytes();
+        return b[0] == 10
+            || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+            || (b[0] == 192 && b[1] == 168);
+    }
+
+    private static AgentConfig LoadOrCreate(List<string> warnings)
     {
         if (File.Exists(ConfigPath))
         {
-            var json = File.ReadAllText(ConfigPath);
-            // Case-insensitivity (set on AgentJsonContext in Dto.cs) means a
-            // hand-edited config with mismatched casing ("ServerUrl" instead
-            // of "serverUrl") still loads — silently falling back to a blank
-            // default would be a worse failure mode than being lenient here.
-            var cfg = JsonSerializer.Deserialize(json, AgentJsonContext.Default.AgentConfig);
-            if (cfg is not null) return cfg;
+            try
+            {
+                var json = File.ReadAllText(ConfigPath);
+                // Case-insensitivity (set on AgentJsonContext in Dto.cs) means a
+                // hand-edited config with mismatched casing ("ServerUrl" instead
+                // of "serverUrl") still loads — silently falling back to a blank
+                // default would be a worse failure mode than being lenient here.
+                var cfg = JsonSerializer.Deserialize(json, AgentJsonContext.Default.AgentConfig);
+                if (cfg is not null) return cfg;
+            }
+            catch (JsonException ex)
+            {
+                // A hand-edit typo used to crash the agent on launch with no
+                // way back short of deleting the file. Keep the broken copy
+                // (so the edit isn't lost) and start from defaults instead.
+                var backup = $"{ConfigPath}.bad-{DateTimeOffset.Now:yyyyMMdd-HHmmss}";
+                File.Move(ConfigPath, backup, overwrite: true);
+                warnings.Add($"Config file was unreadable ({ex.Message}) - started with defaults. The broken copy was saved as {Path.GetFileName(backup)}.");
+                CrashLog.Write("Unreadable config reset to defaults", ex);
+                var fresh = new AgentConfig();
+                fresh.Save();
+                return fresh;
+            }
         }
 
         // First run: if the old Python desktop app's config is sitting next
@@ -82,8 +181,19 @@ public sealed class AgentConfig
         return cfgFromLegacy;
     }
 
-    public void Save() =>
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, AgentJsonContext.Default.AgentConfig));
+    /// <summary>Written to a temp file and then moved over the real one, so a
+    /// crash or power loss mid-write leaves either the old config or the new
+    /// one — never a truncated file. Serialized, since the dashboard and the
+    /// tray menu can both save at once.</summary>
+    public void Save()
+    {
+        lock (SaveGate)
+        {
+            var temp = ConfigPath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, AgentJsonContext.Default.AgentConfig));
+            File.Move(temp, ConfigPath, overwrite: true);
+        }
+    }
 
     /// <summary>
     /// Reads the old Python client's snake_case avalatte.json directly
@@ -104,9 +214,10 @@ public sealed class AgentConfig
             root.TryGetProperty(name, out var v) && (v.ValueKind is JsonValueKind.True or JsonValueKind.False) ? v.GetBoolean() : fallback;
 
         cfg.PlayerName = S("player_name", cfg.PlayerName);
-        // Deliberately NOT migrating server_url: it's fixed (see
-        // FixedServerUrl above), so a stale value from an old install
-        // shouldn't be able to override it.
+        // Deliberately NOT migrating server_url: the old desktop app's
+        // server is long gone, and a stale value from an old install
+        // shouldn't quietly turn into a serverUrl override. Self-hosters set
+        // serverUrl in the new config by hand.
         cfg.Room = S("room", cfg.Room);
         cfg.RoomPassword = S("room_password", cfg.RoomPassword);
         cfg.WindowTitle = S("window_title", cfg.WindowTitle);

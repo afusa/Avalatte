@@ -6,9 +6,11 @@
 // auto-detected from the browser on first load, then remembered in
 // localStorage once the user picks one explicitly via the .lang-btn toggle
 // that's expected in each page's topbar.
+//
+// The engine itself lives in i18n-core.js, shared with the agent dashboard;
+// this file is just the server pages' string table plus the exports.
 
-const STORAGE_KEY = 'avalatte:lang';
-export const SUPPORTED = ['en', 'fr'];
+import './i18n-core.js';
 
 const dict = {
   en: {
@@ -385,68 +387,6 @@ const dict = {
   },
 };
 
-function detectLang() {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored && SUPPORTED.includes(stored)) return stored;
-  const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
-  for (const l of langs) {
-    const base = (l || '').slice(0, 2).toLowerCase();
-    if (SUPPORTED.includes(base)) return base;
-  }
-  return 'en';
-}
+const i18n = globalThis.AvalatteI18n.createI18n(dict, { bindLangButtons: true });
 
-let currentLang = detectLang();
-
-export function t(key, params) {
-  let str = (dict[currentLang] && dict[currentLang][key]) || dict.en[key] || key;
-  if (params) {
-    for (const k of Object.keys(params)) str = str.split(`{${k}}`).join(params[k]);
-  }
-  return str;
-}
-
-// Small helper for the very common "N of a thing" pattern: picks the
-// singular/plural key pair (`${base}` / `${base}s` by convention isn't used
-// here since English/French pluralization differs — callers pass both keys).
-export function plural(n, singularKey, pluralKey, params) {
-  return t(n === 1 ? singularKey : pluralKey, { n, ...params });
-}
-
-export function getLang() {
-  return currentLang;
-}
-
-export function applyStaticTranslations() {
-  document.documentElement.lang = currentLang;
-  document.querySelectorAll('[data-i18n]').forEach((elm) => {
-    elm.textContent = t(elm.dataset.i18n);
-  });
-  document.querySelectorAll('[data-i18n-html]').forEach((elm) => {
-    elm.innerHTML = t(elm.dataset.i18nHtml);
-  });
-  document.querySelectorAll('[data-i18n-placeholder]').forEach((elm) => {
-    elm.placeholder = t(elm.dataset.i18nPlaceholder);
-  });
-  document.querySelectorAll('[data-i18n-title]').forEach((elm) => {
-    elm.title = t(elm.dataset.i18nTitle);
-  });
-  document.querySelectorAll('.lang-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.lang === currentLang);
-  });
-  document.dispatchEvent(new CustomEvent('i18nchange'));
-}
-
-export function setLang(lang) {
-  if (!SUPPORTED.includes(lang)) return;
-  currentLang = lang;
-  localStorage.setItem(STORAGE_KEY, lang);
-  applyStaticTranslations();
-}
-
-document.addEventListener('click', (e) => {
-  const btn = e.target.closest('.lang-btn');
-  if (btn) setLang(btn.dataset.lang);
-});
-
-document.addEventListener('DOMContentLoaded', applyStaticTranslations);
+export const { SUPPORTED, t, plural, getLang, setLang, applyStaticTranslations } = i18n;

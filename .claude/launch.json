@@ -6,6 +6,12 @@
       "url": "http://127.0.0.1:8420"
     },
     {
+      "name": "avalatte-server-local",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", "8430"],
+      "port": 8430
+    },
+    {
       "name": "avalatte-agent",
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "agent/Avalatte.Agent/Avalatte.Agent.csproj"],

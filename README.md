@@ -24,26 +24,50 @@ though this tool never reads memory or sends input.
 
 ## Quick start
 
-**Hosting the server** (once, by whoever runs it for the guild):
+### Using the public server (most players)
 
-```
-git clone <this repo>
-cd Avalatte
-docker compose up -d   # pulls ghcr.io/afusa/avalatte:latest
-```
-
-**Everyone else** (per player):
+The agent pushes to the public server (`https://map.afusaandco.com`) out of
+the box — there's nothing to host.
 
 1. Get the built agent (see [Building the agent](#building-the-agent)).
 2. Run `Avalatte.exe`. First launch walks you through picking a name and
    calibrating; it then sits in the system tray.
-3. On the dashboard's Room card, enter the room name and its password (get
-   both from whoever hosts the server — whoever pushes or views a room first
-   is the one who sets its password) and hit Save.
+3. On the dashboard's Room card, enter your group's room name and password
+   and hit Save. Rooms aren't listed anywhere — whoever pushes to or views a
+   room first sets its password, so agree on both in Discord (or wherever)
+   and share them there.
 4. In Albion (borderless or windowed, not exclusive fullscreen): open the
    world map, hover a portal, press **F9**.
 5. Open the shared map at the server's URL + `/map` (or just click "Open
    shared map" on the agent's dashboard).
+
+### Hosting your own server
+
+Optional — for a group that would rather not use the public server.
+
+1. Run the server (details in
+   [Running the server in Docker](#running-the-server-in-docker)):
+
+   ```
+   git clone <this repo>
+   cd Avalatte
+   docker compose up -d   # pulls ghcr.io/afusa/avalatte:latest
+   ```
+
+   Put it behind HTTPS (a reverse proxy or a tunnel) if anyone will reach it
+   over the internet — room passwords travel with every request.
+2. Every player adds your address to their `avalatte-agent.json` (next to
+   `Avalatte.exe`) and restarts the agent:
+
+   ```json
+   "serverUrl": "https://avalatte.example.com"
+   ```
+
+   It must be `https://`, except `http://` to this PC (`localhost`) or to a
+   private-network IP such as `http://192.168.1.20:8420` for LAN-only
+   setups. The dashboard shows a **Custom server** badge next to the server
+   address whenever this is set; delete the line to go back to the public
+   server.
 
 ## The agent
 
@@ -79,11 +103,14 @@ indistinguishable in principle from someone using a screenshot tool — and
 there's no config value or menu toggle that brings back continuous scanning,
 since the capability doesn't exist in the code at all.
 
-The server address is fixed (`Config.FixedServerUrl` in `agent/Avalatte.Agent/Config.cs`)
-— there's no in-app way to point the agent at a different server. `room`,
-its password, and your player name are normal, editable settings (via the
-dashboard or the config file); the server *address* just isn't one of them,
-on purpose.
+`room`, its password, and your player name are editable from the dashboard.
+The server *address* deliberately isn't: it defaults to the public server,
+and pointing at a self-hosted one means hand-editing `serverUrl` in the
+config file (see [Hosting your own server](#hosting-your-own-server)). That
+keeps it a conscious choice — nobody can casually talk a guildmate into
+sending their sightings and room password to some other server from the
+dashboard — and the dashboard's **Custom server** badge makes an override
+visible whenever one is set.
 
 ### Agent configuration (`avalatte-agent.json`, next to the exe)
 
@@ -95,7 +122,8 @@ plain JSON file, hand-edited:
 | `playerName` | shown to guildmates as the reporter of a sighting — set via onboarding/dashboard |
 | `room` | which shared map on the server — set via the dashboard |
 | `roomPassword` | that room's password — whoever's first to touch a room sets it; everyone after must match it — set via the dashboard |
-| `windowTitle` | substring of the game window's title to capture (default `albion online`); `""` = capture whole monitor |
+| `serverUrl` | *optional* — a self-hosted server to push to instead of the public one (see [Hosting your own server](#hosting-your-own-server)); omit it to use the public server |
+| `windowTitle` | substring of the game window's title to capture (default `albion online`); `""` = capture whole monitor. Among matching windows the game client's own process wins, and browsers/Discord/editors are never picked, so a wiki tab titled "Albion Online…" can't be captured by mistake |
 | `monitor` | fallback monitor if window capture is disabled (1 = primary) |
 | `captureHotkey` | global hotkey for a capture, e.g. `"f9"` or `"ctrl+f9"` |
 | `mapTitleRect` | screen region of the zone name (set by Calibrate) |
@@ -114,6 +142,13 @@ breakdown is available offline, without the game running, via:
 ```
 Avalatte.exe test-frame screenshot.png
 ```
+
+If the agent itself crashes or fails to start, the full error and stack
+trace are appended to `avalatte-crash.log` next to the exe. A config file
+that can't be parsed (e.g. a hand-edit typo) is renamed to
+`avalatte-agent.json.bad-<timestamp>` and the agent starts with defaults,
+noting it in the dashboard's error list. Only one agent runs at a time;
+launching it again just opens the running one's dashboard.
 
 ## How detection works (and how to tune it)
 
@@ -150,10 +185,10 @@ matching test suite in `agent/Avalatte.Agent.Tests` — see
 
 ## Guild sharing
 
-One person runs the server (see [Running the server in Docker](#running-the-server-in-docker)).
-Everyone else points their agent at it — same `serverUrl` for everyone,
-`room` (plus its password) picks which map within that server (e.g. one room
-per guild, if a server hosts more than one). Whoever's first to push to or
+Everyone's agent pushes to the same server — the public one, or your own
+(see [Hosting your own server](#hosting-your-own-server)) — and `room` (plus
+its password) picks which map on that server, e.g. one room per guild.
+Whoever's first to push to or
 view a room sets its password; everyone after must know it too — rooms
 aren't listed anywhere, so sharing the name and password out of band (e.g. in
 Discord) is how people find each other's room. Every accepted sighting is
@@ -164,8 +199,9 @@ Rooms are temporary and memory-only: a room and everything in it
 (connections, presence, password) is torn down once the last browser tab
 watching its shared map page disconnects (with a short grace period so a
 page reload doesn't wipe it), or whenever the server restarts. Agents can
-still push to a room nobody's currently viewing — it just won't survive a
-restart until someone opens the map page. Once a room is gone, the next
+still push to a room nobody's currently viewing; such a room is kept as long
+as it's in use, and dropped after an hour with no pushes and no viewers.
+Once a room is gone, the next
 person to use that name starts fresh and picks a new password.
 
 ### Running the server in Docker
@@ -178,7 +214,12 @@ docker compose up -d   # pulls ghcr.io/afusa/avalatte:latest
 ```
 
 No secrets to configure — auth is per-room passwords, set by whoever uses a
-room first, not a server-wide token. `data/zones.json` is baked into the
+room first, not a server-wide token. Repeated wrong passwords from one client
+are rate-limited (20 per 5 minutes); behind a proxy or tunnel, set
+`AVALATTE_CLIENT_IP_HEADER` to the header carrying the real client IP (the
+compose file sets `CF-Connecting-IP` for a Cloudflare Tunnel), or every
+player shares one limit. `AVALATTE_ADMIN_TOKEN` optionally enables
+`POST /zones/reload`; it's disabled without one. `data/zones.json` is baked into the
 image at build time — re-run `avalatte fetch-zones` (below) and rebuild to
 refresh it. Room data is memory-only (see [Guild sharing](#guild-sharing)),
 so there's nothing to volume-mount for persistence.
@@ -346,12 +387,23 @@ Windows only — the agent uses the built-in Windows OCR engine
 
 The dashboard checks GitHub Releases on launch and shows a banner when a
 newer tag exists. Bump `<Version>` in `Avalatte.Agent.csproj` to match the git
-tag, then cut the release and **upload `publish/Avalatte.exe` as a release
-asset under that exact filename** — that's what lets the banner offer
-**Update now** and swap the running exe in place (download, rename the old
-one aside, move the new one in, relaunch). A release with no asset, or one
-uploaded under a different name, still shows the banner but falls back to a
-plain **Download update** link to the release page instead.
+tag, then cut the release and **upload two assets under these exact
+filenames**:
+
+- `Avalatte.exe` — `publish/Avalatte.exe`
+- `Avalatte.exe.sha256` — its SHA-256, made with:
+
+  ```
+  (Get-FileHash publish\Avalatte.exe -Algorithm SHA256).Hash | Set-Content -NoNewline publish\Avalatte.exe.sha256
+  ```
+
+With both present, the banner offers **Update now**: the agent downloads the
+exe, refuses it unless it matches the published SHA-256, parks the old exe
+aside, moves the new one in and relaunches. The old exe is only deleted once
+the new build has started its dashboard; if it hasn't within 30 seconds, the
+old one is put back and relaunched instead. A release missing either asset
+(or with them under different names) still shows the banner, but falls back
+to a plain **Download update** link to the release page.
 
 ## Development
 

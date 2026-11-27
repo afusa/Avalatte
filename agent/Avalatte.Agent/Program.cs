@@ -6,9 +6,21 @@ using Microsoft.Extensions.FileProviders;
 
 // With no console window (OutputType=WinExe), an exception that would
 // otherwise just print a stack trace to a terminal nobody sees needs a
-// visible fallback instead.
+// visible fallback instead — plus the full trace in CrashLog, since the
+// message box only has room for the message.
 AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-    NativeAlert.ShowError($"Avalatte crashed:\n{(e.ExceptionObject as Exception)?.Message ?? e.ExceptionObject}");
+{
+    CrashLog.Write("Unhandled exception", e.ExceptionObject);
+    NativeAlert.ShowError(
+        $"Avalatte crashed:\n{(e.ExceptionObject as Exception)?.Message ?? e.ExceptionObject}\n\nDetails: {CrashLog.LogPath}");
+};
+// A faulted fire-and-forget task doesn't crash the process, but it shouldn't
+// vanish without a trace either.
+TaskScheduler.UnobservedTaskException += (_, e) =>
+{
+    CrashLog.Write("Unobserved task exception", e.Exception);
+    e.SetObserved();
+};
 
 Capture.EnsureDpiAware();
 
@@ -36,12 +48,22 @@ if (args.Length >= 2 && args[0] == "test-frame")
     return await TestFrame.RunAsync(args[1], registry, config);
 }
 
-if (string.IsNullOrEmpty(config.ServerUrl))
+// One agent per Windows session. A second launch (double-clicking the exe
+// again, or a startup shortcut on top of a running copy) would otherwise
+// fail to bind the dashboard port and pop a confusing "failed to start" —
+// instead it just brings up the dashboard of the copy that's already running.
+using var instanceMutex = new Mutex(initiallyOwned: true, @"Local\Avalatte.Agent", out var isFirstInstance);
+if (!isFirstInstance)
 {
-    var msg = $"No serverUrl configured. Edit {AgentConfig.ConfigPath} and set serverUrl/room, then run again.";
-    Console.Error.WriteLine(msg);
-    NativeAlert.ShowError(msg);
-    return 1;
+    try
+    {
+        Process.Start(new ProcessStartInfo($"http://127.0.0.1:{config.LocalPort}") { UseShellExecute = true });
+    }
+    catch
+    {
+        // best-effort
+    }
+    return 0;
 }
 
 try
@@ -52,7 +74,8 @@ try
 catch (Exception ex)
 {
     Console.Error.WriteLine(ex.ToString());
-    NativeAlert.ShowError($"Avalatte failed to start:\n{ex.Message}");
+    CrashLog.Write("Startup failure", ex);
+    NativeAlert.ShowError($"Avalatte failed to start:\n{ex.Message}\n\nDetails: {CrashLog.LogPath}");
     return 1;
 }
 
@@ -60,6 +83,13 @@ void RunAgent()
 {
     var builder = WebApplication.CreateBuilder(args);
     builder.WebHost.UseUrls($"http://127.0.0.1:{config.LocalPort}");
+    // Binding to loopback alone doesn't stop a DNS-rebinding page (some
+    // attacker.example that re-resolves to 127.0.0.1) from talking to this
+    // server as if it were same-origin — and /api/status carries the room
+    // password while /api/calibrate/frame is a full screenshot. The built-in
+    // host-filtering middleware reads this setting and 400s any request whose
+    // Host header isn't one of these.
+    builder.Configuration["AllowedHosts"] = "127.0.0.1;localhost";
     builder.Logging.SetMinimumLevel(LogLevel.Warning);
     // Trimmed/AOT publishes disable System.Text.Json's reflection-based
     // fallback — this makes minimal-API parameter binding and Results.Json
@@ -84,6 +114,7 @@ void RunAgent()
     var ocr = new Ocr();
     var sync = new SyncClient(config);
     var scanner = new Scanner(config, registry, sync, ocr);
+    foreach (var configWarning in AgentConfig.LoadWarnings) scanner.Status.AddError(configWarning);
     scanner.Start();
 
     var updateChecker = new UpdateChecker();
@@ -111,11 +142,31 @@ void RunAgent()
         onToggleSounds: () => ToggleCaptureSounds());
     tray.Start();
 
+    // Tells a pending self-update's helper script this build started fine,
+    // so it keeps it instead of rolling back — see SelfUpdater.
+    app.Lifetime.ApplicationStarted.Register(SelfUpdater.ConfirmStartup);
+
     app.Lifetime.ApplicationStopping.Register(() =>
     {
         scanner.Stop();
         sync.Dispose();
         tray.Stop();
+    });
+
+    // Other websites open in the same browser can still *send* requests here
+    // (a cross-origin form POST or <img src> needs no CORS permission), which
+    // would let any page trigger a capture, pause the agent or apply an
+    // update. Only the dashboard itself may call /api — see LocalOriginGuard.
+    app.Use(async (ctx, next) =>
+    {
+        if (!LocalOriginGuard.IsAllowed(
+                ctx.Request.Path, ctx.Request.Method,
+                ctx.Request.Headers.Origin, ctx.Request.Headers["Sec-Fetch-Site"], config.LocalPort))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+        await next();
     });
 
     // wwwroot is embedded into this assembly (see the csproj) rather than
@@ -163,7 +214,8 @@ void RunAgent()
             selfUpdater.Downloading,
             selfUpdater.ReadyToApply,
             selfUpdater.Error,
-            config.CaptureSounds),
+            config.CaptureSounds,
+            config.IsCustomServer),
         AgentJsonContext.Default.StatusResponse));
 
     // Toggles the same Start/Stop the tray icon's Exit path already relies
@@ -241,7 +293,7 @@ void RunAgent()
                 AgentJsonContext.Default.ErrorResponse,
                 statusCode: 400);
         if (!selfUpdater.Downloading && !selfUpdater.ReadyToApply)
-            _ = selfUpdater.DownloadAsync(updateChecker.DownloadUrl);
+            _ = selfUpdater.DownloadAsync(updateChecker.DownloadUrl, updateChecker.ChecksumUrl!);
         return Results.Ok();
     });
 

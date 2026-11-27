@@ -1,7 +1,10 @@
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 import server.main as server_main
 from server.main import app
@@ -9,6 +12,23 @@ from server.main import app
 client = TestClient(app)
 ROOM_PASSWORD = "pw"
 ROOM_HEADERS = {"X-Avalatte-Room-Password": ROOM_PASSWORD}
+
+
+@pytest.fixture(autouse=True)
+def _reset_auth_failures():
+    # Every TestClient request comes from the same "client", so wrong-password
+    # attempts from one test would otherwise count toward the next one's limit.
+    server_main._auth_failures.clear()
+    yield
+    server_main._auth_failures.clear()
+
+
+def _ws_join(room, password=ROOM_PASSWORD):
+    """Opens the room's WebSocket and authenticates the way the web page does."""
+    ws = client.websocket_connect(f"/rooms/{room}/ws")
+    session = ws.__enter__()
+    session.send_text(json.dumps({"type": "auth", "password": password}))
+    return ws, session
 
 
 def _conn(zone_a="A", zone_b="B", minutes=30):
@@ -71,7 +91,9 @@ def test_presence_appears_in_graph():
 def test_presence_missing_field_is_rejected():
     room = "test-presence-room-bad"
     resp = client.post(
-        f"/rooms/{room}/presence", json={"player_name": "Alice", "zone": "Zonea"}, headers=ROOM_HEADERS
+        f"/rooms/{room}/presence",
+        json={"player_name": "Alice", "updated_at": datetime.now(timezone.utc).isoformat()},
+        headers=ROOM_HEADERS,
     )
     assert resp.status_code == 422
 
@@ -113,13 +135,14 @@ def test_zones_reload_picks_up_a_changed_file(tmp_path, monkeypatch):
     zones_file.write_text(json.dumps([{"name": "Zonea", "type": "TUNNEL_HIGH"}]), encoding="utf-8")
     monkeypatch.setattr(server_main, "ZONES_PATH", zones_file)
     monkeypatch.setattr(server_main, "_zones_cache", None)
+    monkeypatch.setattr(server_main, "ADMIN_TOKEN", "secret")
     client.get("/zones")  # warm the cache on the old content
 
     zones_file.write_text(
         json.dumps([{"name": "Zonea", "type": "TUNNEL_HIGH"}, {"name": "Zoneb", "type": "TUNNEL_HIGH"}]),
         encoding="utf-8",
     )
-    resp = client.post("/zones/reload")
+    resp = client.post("/zones/reload", headers={"X-Avalatte-Admin-Token": "secret"})
     assert resp.json() == {"ok": True, "count": 2}
     assert len(client.get("/zones").json()["zones"]) == 2
 
@@ -234,3 +257,229 @@ def test_static_connections_missing_file_returns_empty_graph(tmp_path, monkeypat
     monkeypatch.setattr(server_main, "STATIC_CONNECTIONS_PATH", tmp_path / "missing.json")
     monkeypatch.setattr(server_main, "_static_connections_cache", None)
     assert client.get("/static-connections").json() == {"nodes": {}, "anchors": []}
+
+
+# --- room lifecycle ---
+
+
+def test_idle_room_with_no_viewers_is_released():
+    # A room only ever touched over REST (no viewer socket, so the grace
+    # teardown never arms) must not keep its name and password forever.
+    room = "test-room-idle-release"
+    client.post(f"/rooms/{room}/connections", json=_conn(), headers=ROOM_HEADERS)
+    server_main._last_activity[room] -= server_main.ROOM_IDLE_SECONDS + 1
+
+    resp = client.get(f"/rooms/{room}/graph", headers={"X-Avalatte-Room-Password": "new-owner"})
+    assert resp.status_code == 200
+    assert resp.json()["connections"] == []
+
+
+def test_recently_used_room_is_not_released():
+    room = "test-room-idle-keep"
+    client.post(f"/rooms/{room}/connections", json=_conn(), headers=ROOM_HEADERS)
+    resp = client.get(f"/rooms/{room}/graph", headers={"X-Avalatte-Room-Password": "new-owner"})
+    assert resp.status_code == 403
+
+
+def test_room_with_a_viewer_is_never_released_as_idle():
+    room = "test-room-idle-viewer"
+    ws, session = _ws_join(room)
+    try:
+        assert json.loads(session.receive_text())["type"] == "ready"
+        server_main._last_activity[room] -= server_main.ROOM_IDLE_SECONDS + 1
+        resp = client.get(f"/rooms/{room}/graph", headers={"X-Avalatte-Room-Password": "new-owner"})
+        assert resp.status_code == 403
+    finally:
+        ws.__exit__(None, None, None)
+
+
+def test_websocket_wrong_password_is_refused():
+    room = "test-room-ws-wrong"
+    client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS)
+    with client.websocket_connect(f"/rooms/{room}/ws") as ws:
+        ws.send_text(json.dumps({"type": "auth", "password": "nope"}))
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+    assert exc.value.code == 4003
+
+
+def test_websocket_receives_broadcast_upserts():
+    room = "test-room-ws-broadcast"
+    ws, session = _ws_join(room)
+    try:
+        assert json.loads(session.receive_text())["type"] == "ready"
+        client.post(f"/rooms/{room}/connections", json=_conn("A", "B"), headers=ROOM_HEADERS)
+        event = json.loads(session.receive_text())
+    finally:
+        ws.__exit__(None, None, None)
+    assert event["type"] == "upsert" and event["connection"]["zone_a"] == "A"
+
+
+class _FakeSocket:
+    def __init__(self, on_send=None, fail=False):
+        self.sent = []
+        self._on_send = on_send
+        self._fail = fail
+
+    async def send_text(self, text):
+        await asyncio.sleep(0)  # yield, like a real network send
+        if self._on_send:
+            self._on_send()
+        if self._fail:
+            raise RuntimeError("socket gone")
+        self.sent.append(text)
+
+
+def test_broadcast_survives_sockets_joining_mid_send():
+    # A viewer joining while a broadcast is awaiting sends used to raise
+    # "Set changed size during iteration" and fail the agent's push.
+    room = "test-room-broadcast-mutation"
+    late = _FakeSocket()
+    first = _FakeSocket(on_send=lambda: server_main._sockets[room].add(late))
+    dead = _FakeSocket(fail=True)
+    server_main._sockets[room] = {first, dead}
+    try:
+        asyncio.run(server_main._broadcast(room, {"type": "ping"}))
+        assert first.sent == ['{"type": "ping"}']
+        assert dead not in server_main._sockets[room]
+        assert late in server_main._sockets[room]  # joined mid-send, kept
+    finally:
+        server_main._sockets.pop(room, None)
+
+
+def test_websocket_password_is_not_taken_from_the_url():
+    # A ?password= query (which would land in access logs) is ignored: the
+    # socket still has to authenticate with its first message.
+    room = "test-room-ws-query-ignored"
+    client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS)
+    with client.websocket_connect(f"/rooms/{room}/ws?password={ROOM_PASSWORD}") as ws:
+        ws.send_text(json.dumps({"type": "auth", "password": ""}))
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+    assert exc.value.code == 4003
+
+
+def test_websocket_without_an_auth_message_times_out(monkeypatch):
+    monkeypatch.setattr(server_main, "WS_AUTH_TIMEOUT_SECONDS", 0.05)
+    with client.websocket_connect("/rooms/test-room-ws-timeout/ws") as ws:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+    assert exc.value.code == 4003
+
+
+# --- input validation ---
+
+
+def test_connection_with_a_naive_timestamp_is_rejected_not_a_500():
+    conn = _conn()
+    conn["expires_at"] = datetime.now().replace(tzinfo=None).isoformat()
+    resp = client.post("/rooms/test-valid-naive/connections", json=conn, headers=ROOM_HEADERS)
+    assert resp.status_code == 422
+
+
+def test_connection_with_a_garbage_timestamp_is_rejected():
+    conn = _conn()
+    conn["expires_at"] = "soon"
+    resp = client.post("/rooms/test-valid-garbage/connections", json=conn, headers=ROOM_HEADERS)
+    assert resp.status_code == 422
+
+
+def test_connection_lasting_longer_than_any_portal_is_rejected():
+    resp = client.post(
+        "/rooms/test-valid-too-long/connections", json=_conn(minutes=27 * 60), headers=ROOM_HEADERS
+    )
+    assert resp.status_code == 422
+
+
+def test_connection_from_a_zone_to_itself_is_rejected():
+    resp = client.post("/rooms/test-valid-self/connections", json=_conn("A", "a"), headers=ROOM_HEADERS)
+    assert resp.status_code == 422
+
+
+def test_overlong_zone_name_is_rejected():
+    resp = client.post(
+        "/rooms/test-valid-long-name/connections", json=_conn("A" * 200, "B"), headers=ROOM_HEADERS
+    )
+    assert resp.status_code == 422
+
+
+def test_unknown_connection_fields_are_not_stored():
+    room = "test-valid-extra-fields"
+    conn = _conn()
+    conn["junk"] = "x" * 100
+    client.post(f"/rooms/{room}/connections", json=conn, headers=ROOM_HEADERS)
+    stored = client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS).json()["connections"][0]
+    assert set(stored) == {"zone_a", "zone_b", "expires_at", "reported_by"}
+
+
+def test_oversized_request_body_is_rejected():
+    resp = client.post(
+        "/rooms/test-valid-huge/connections",
+        content=b"{" + b" " * (server_main.MAX_BODY_BYTES + 1) + b"}",
+        headers={**ROOM_HEADERS, "Content-Type": "application/json"},
+    )
+    assert resp.status_code == 413
+
+
+def test_presence_from_the_future_is_clamped_to_now():
+    room = "test-valid-presence-future"
+    payload = _presence(minutes_ago=-600)  # claims to be 10h in the future
+    client.post(f"/rooms/{room}/presence", json=payload, headers=ROOM_HEADERS)
+    stored = client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS).json()["presence"][0]
+    assert datetime.fromisoformat(stored["updated_at"]) <= datetime.now(timezone.utc)
+
+
+def test_presence_without_a_timestamp_is_stamped_by_the_server():
+    room = "test-valid-presence-no-time"
+    resp = client.post(
+        f"/rooms/{room}/presence", json={"player_name": "Alice", "zone": "Zonea"}, headers=ROOM_HEADERS
+    )
+    assert resp.status_code == 200
+    stored = client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS).json()["presence"][0]
+    age = datetime.now(timezone.utc) - datetime.fromisoformat(stored["updated_at"])
+    assert age.total_seconds() < 5
+
+
+# --- wrong-password rate limiting ---
+
+
+def test_repeated_wrong_passwords_get_rate_limited():
+    room = "test-rate-limit"
+    client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS)
+    wrong = {"X-Avalatte-Room-Password": "guess"}
+    for _ in range(server_main.AUTH_FAILURE_LIMIT):
+        assert client.get(f"/rooms/{room}/graph", headers=wrong).status_code == 403
+    # Once limited, even the right password is refused for a while: the
+    # limit is on the client, not on wrong answers.
+    assert client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS).status_code == 429
+
+
+def test_rate_limit_is_per_client_behind_a_proxy(monkeypatch):
+    monkeypatch.setattr(server_main, "CLIENT_IP_HEADER", "cf-connecting-ip")
+    room = "test-rate-limit-proxy"
+    client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS)
+    wrong = {"X-Avalatte-Room-Password": "guess", "CF-Connecting-IP": "1.1.1.1"}
+    for _ in range(server_main.AUTH_FAILURE_LIMIT):
+        client.get(f"/rooms/{room}/graph", headers=wrong)
+    limited = client.get(f"/rooms/{room}/graph", headers={**ROOM_HEADERS, "CF-Connecting-IP": "1.1.1.1"})
+    other = client.get(f"/rooms/{room}/graph", headers={**ROOM_HEADERS, "CF-Connecting-IP": "2.2.2.2"})
+    assert limited.status_code == 429
+    assert other.status_code == 200
+
+
+# --- admin endpoints ---
+
+
+def test_zones_reload_is_disabled_without_an_admin_token(monkeypatch):
+    monkeypatch.setattr(server_main, "ADMIN_TOKEN", "")
+    assert client.post("/zones/reload").status_code == 404
+
+
+def test_zones_reload_rejects_a_wrong_admin_token(monkeypatch):
+    monkeypatch.setattr(server_main, "ADMIN_TOKEN", "secret")
+    assert client.post("/zones/reload", headers={"X-Avalatte-Admin-Token": "nope"}).status_code == 403
+
+
+def test_healthz_reports_ok_without_auth():
+    resp = client.get("/healthz")
+    assert resp.status_code == 200 and resp.json() == {"ok": True}

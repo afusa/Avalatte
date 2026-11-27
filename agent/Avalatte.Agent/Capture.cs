@@ -74,7 +74,8 @@ public static class Capture
     public static WindowRect? FindGameWindow(string titleSubstring = "albion online")
     {
         var needle = titleSubstring.ToLowerInvariant();
-        WindowRect? found = null;
+        WindowRect? fromGameProcess = null;
+        WindowRect? fromOtherProcess = null;
 
         bool Callback(IntPtr hWnd, IntPtr lParam)
         {
@@ -86,19 +87,74 @@ public static class Capture
             if (!sb.ToString().ToLowerInvariant().Contains(needle)) return true;
 
             if (!GetClientRect(hWnd, out var rect)) return true;
+            if (rect.Right < 400 || rect.Bottom < 300) return true;
+
+            GetWindowThreadProcessId(hWnd, out var pid);
+            var match = ClassifyWindowProcess(ProcessNameOf(pid));
+            if (match == WindowProcessMatch.Excluded) return true;
+
             var origin = new POINT();
             ClientToScreen(hWnd, ref origin);
-            if (rect.Right >= 400 && rect.Bottom >= 300)
+            var found = new WindowRect(origin.X, origin.Y, rect.Right, rect.Bottom);
+            if (match == WindowProcessMatch.Game)
             {
-                found = new WindowRect(origin.X, origin.Y, rect.Right, rect.Bottom);
-                return false; // first good match wins
+                fromGameProcess = found;
+                return false; // the real client — nothing can beat this
             }
+            fromOtherProcess ??= found;
             return true;
         }
 
         EnumWindows(Callback, IntPtr.Zero);
-        return found;
+        return fromGameProcess ?? fromOtherProcess;
     }
+
+    internal enum WindowProcessMatch { Game, Unknown, Excluded }
+
+    // Apps whose window titles routinely contain whatever page/file is open —
+    // a browser tab on the Albion wiki or a Discord channel named after the
+    // game must never be mistaken for the game window and screenshotted.
+    private static readonly HashSet<string> ExcludedProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "chrome", "msedge", "firefox", "opera", "opera_gx", "brave", "vivaldi", "iexplore", "arc",
+        "discord", "slack", "teams", "ms-teams", "telegram",
+        "code", "devenv", "rider64", "notepad", "notepad++", "explorer",
+        "obs64", "obs32", "streamlabs obs", "steamwebhelper",
+        "avalatte",
+    };
+
+    /// <summary>A title match from a process with "albion" in its name is
+    /// the game client itself and always wins; known browsers/editors/chat
+    /// apps are never picked; anything else is a fallback, so a client
+    /// renamed in some future patch still works the way title matching
+    /// always did.</summary>
+    internal static WindowProcessMatch ClassifyWindowProcess(string? processName)
+    {
+        if (string.IsNullOrEmpty(processName)) return WindowProcessMatch.Unknown;
+        // The launcher is an Albion process too, but only a fallback — with
+        // both open, the game client's window must win.
+        if (processName.Contains("albion", StringComparison.OrdinalIgnoreCase))
+            return processName.Contains("launcher", StringComparison.OrdinalIgnoreCase)
+                ? WindowProcessMatch.Unknown
+                : WindowProcessMatch.Game;
+        return ExcludedProcesses.Contains(processName) ? WindowProcessMatch.Excluded : WindowProcessMatch.Unknown;
+    }
+
+    private static string? ProcessNameOf(uint pid)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById((int)pid);
+            return process.ProcessName;
+        }
+        catch
+        {
+            return null; // exited, or not ours to inspect — treated as unknown
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     public static (int x, int y) CursorPos()
     {

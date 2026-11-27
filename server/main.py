@@ -11,21 +11,34 @@ everyone's gone.
 
 Run:  uvicorn server.main:app --host 0.0.0.0 --port 8420
 (or:  avalatte serve --port 8420)
+
+Environment:
+  AVALATTE_ZONES_PATH               zone list (default data/zones.json)
+  AVALATTE_STATIC_CONNECTIONS_PATH  Royal/Outlands graph (default data/static_connections.json)
+  AVALATTE_ADMIN_TOKEN              enables POST /zones/reload for callers sending it as
+                                    X-Avalatte-Admin-Token; unset = endpoint disabled
+  AVALATTE_CLIENT_IP_HEADER         header carrying the real client IP when behind a proxy
+                                    (e.g. CF-Connecting-IP for a Cloudflare Tunnel) — used
+                                    only to rate-limit wrong-password attempts per client
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import re
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
 
 from .layout import full_layout, radial_layout
 
@@ -46,10 +59,56 @@ ZONES_PATH = Path(os.environ.get("AVALATTE_ZONES_PATH", "data/zones.json"))
 STATIC_CONNECTIONS_PATH = Path(os.environ.get("AVALATTE_STATIC_CONNECTIONS_PATH", "data/static_connections.json"))
 ROOM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
+# Shared secret for operator-only endpoints (POST /zones/reload). Empty means
+# those endpoints are disabled outright rather than open to anyone.
+ADMIN_TOKEN = os.environ.get("AVALATTE_ADMIN_TOKEN", "")
+
+# Behind a reverse proxy/tunnel every request arrives from the proxy's own
+# address, so per-client rate limiting needs the proxy's forwarded-IP header
+# instead. Only set this when the server is reachable solely through that
+# proxy — otherwise a client can put anything in the header.
+CLIENT_IP_HEADER = os.environ.get("AVALATTE_CLIENT_IP_HEADER", "").strip().lower()
+
 # How long a room is kept alive with zero open WebSockets before it's torn
 # down — long enough to survive a page reload/reconnect, short enough that
 # "temporary" actually means something.
 ROOM_GRACE_SECONDS = 20
+
+# A room nobody is viewing (no open WebSocket) is also dropped once it's gone
+# this long without any successful access at all. The grace teardown above
+# only arms when a viewer's socket closes, so without this a room that only
+# ever received agent pushes — or a name someone claimed with a single REST
+# call — would live (password and all) until the server restarted.
+ROOM_IDLE_SECONDS = 60 * 60
+
+PRESENCE_TTL_SECONDS = 20 * 60
+
+# --- input limits ---
+# Everything below is stored in memory and rebroadcast to every viewer, so
+# none of it can be unbounded.
+MAX_BODY_BYTES = 16 * 1024
+MAX_ZONE_NAME = 80
+MAX_PLAYER_NAME = 40
+MAX_PASSWORD = 200
+MAX_ROOMS = 2000
+MAX_CONNECTIONS_PER_ROOM = 5000
+MAX_PRESENCE_PER_ROOM = 500
+# Roads portals live 12–24h; the agent already refuses anything past 26h as
+# a misread, and the web UI's manual add caps at 24h59m. A little slack on
+# top covers clock skew between the reporter and this server.
+MAX_CONNECTION_LIFETIME = timedelta(hours=26, minutes=5)
+
+# --- wrong-password rate limiting ---
+# Room names are guessable (they're usually the guild's name), so without
+# this a room password could be brute-forced as fast as the server answers.
+# Generous enough that a guildmate's agent heartbeating with a stale password
+# (see SyncClient's 403 handling) or a browser retrying can't lock its own
+# owner out, while still capping a guesser at a few thousand tries a day.
+AUTH_FAILURE_LIMIT = 20
+AUTH_FAILURE_WINDOW_SECONDS = 5 * 60
+
+# How long a freshly opened WebSocket has to send its auth message.
+WS_AUTH_TIMEOUT_SECONDS = 10
 
 app = FastAPI(title="Avalatte sync server")
 
@@ -61,7 +120,6 @@ _static_connections_cache: dict | None = None
 _rooms: dict[str, dict[tuple[str, str], dict]] = {}
 # room -> {player_name -> presence dict}.
 _presence: dict[str, dict[str, dict]] = {}
-PRESENCE_TTL_SECONDS = 20 * 60
 # room -> sha256 hex digest of its password. Whoever's request first
 # establishes a room (any room-scoped call, REST or WS) sets this; everyone
 # after must match it. Never stored or transmitted in plaintext.
@@ -70,7 +128,84 @@ _sockets: dict[str, set[WebSocket]] = {}
 # room -> pending "tear this room down" task, armed when its last socket
 # disconnects and cancelled if a new one connects before it fires.
 _cleanup_tasks: dict[str, asyncio.Task] = {}
+# room -> monotonic time of its last successful access (REST or WS join).
+_last_activity: dict[str, float] = {}
+# client key -> monotonic times of its recent wrong-password attempts.
+_auth_failures: dict[str, list[float]] = {}
 _lock = asyncio.Lock()
+
+
+# --- request models ---
+
+ZoneName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_ZONE_NAME)]
+PlayerName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_PLAYER_NAME)]
+
+
+class ConnectionIn(BaseModel):
+    # Unknown fields are dropped rather than stored and rebroadcast verbatim.
+    model_config = ConfigDict(extra="ignore")
+
+    zone_a: ZoneName
+    zone_b: ZoneName
+    # Timezone required: a naive timestamp can't be compared with "now" and
+    # used to surface as a 500.
+    expires_at: AwareDatetime
+    reported_by: PlayerName = ""
+
+
+class PresenceIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    player_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_PLAYER_NAME)]
+    zone: ZoneName
+    # When the reporter last actually saw this zone. Optional, and never
+    # trusted beyond "now" — see post_presence.
+    updated_at: AwareDatetime | None = None
+
+
+# --- request body size cap ---
+
+
+class _BodySizeLimit:
+    """Rejects request bodies over `max_bytes` with 413 — by Content-Length
+    up front, and by counting for chunked bodies that don't declare one."""
+
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        for name, value in scope.get("headers", []):
+            if name == b"content-length":
+                try:
+                    too_big = int(value) > self.max_bytes
+                except ValueError:
+                    too_big = True
+                if too_big:
+                    await PlainTextResponse("request body too large", status_code=413)(scope, receive, send)
+                    return
+
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise HTTPException(status_code=413, detail="request body too large")
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+app.add_middleware(_BodySizeLimit, max_bytes=MAX_BODY_BYTES)
+
+
+# --- rooms and auth ---
 
 
 def _check_room(room: str) -> None:
@@ -88,7 +223,73 @@ def _hash_password(password: str) -> str:
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
 
-async def _check_room_access(room: str, password: str) -> str:
+def _client_key(headers, client) -> str:
+    if CLIENT_IP_HEADER:
+        forwarded = headers.get(CLIENT_IP_HEADER, "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return client.host if client else "unknown"
+
+
+def _recent_failures(key: str, now: float) -> list[float]:
+    cutoff = now - AUTH_FAILURE_WINDOW_SECONDS
+    recent = [t for t in _auth_failures.get(key, ()) if t > cutoff]
+    if recent:
+        _auth_failures[key] = recent
+    else:
+        _auth_failures.pop(key, None)
+    return recent
+
+
+# Outcomes of _authorize, mapped to HTTP statuses / WebSocket close codes.
+AUTH_OK = "ok"
+AUTH_MISSING = "missing"
+AUTH_WRONG = "wrong"
+AUTH_LIMITED = "limited"
+AUTH_FULL = "full"
+AUTH_BAD = "bad"
+
+_AUTH_HTTP = {
+    AUTH_MISSING: (422, "room password required"),
+    AUTH_WRONG: (403, "wrong room password"),
+    AUTH_LIMITED: (429, "too many wrong passwords — try again in a few minutes"),
+    AUTH_FULL: (503, "server has too many open rooms — try again later"),
+    AUTH_BAD: (422, "room password too long"),
+}
+_AUTH_WS_CLOSE = {
+    AUTH_MISSING: 4003,
+    AUTH_WRONG: 4003,
+    AUTH_LIMITED: 4029,
+    AUTH_FULL: 4013,
+    AUTH_BAD: 4003,
+}
+
+
+def _authorize(room: str, password: str, client_key: str) -> str:
+    """Checks `password` against the room's, claiming the room with it if
+    nobody has yet, and records the access. Caller must hold `_lock`."""
+    now = time.monotonic()
+    _sweep_idle_rooms(now)
+    if len(password) > MAX_PASSWORD:
+        return AUTH_BAD
+    if len(_recent_failures(client_key, now)) >= AUTH_FAILURE_LIMIT:
+        return AUTH_LIMITED
+
+    stored = _room_passwords.get(room)
+    if stored is None:
+        if not password:
+            return AUTH_MISSING
+        if len(_room_passwords) >= MAX_ROOMS:
+            return AUTH_FULL
+        _room_passwords[room] = _hash_password(password)
+    elif not hmac.compare_digest(_hash_password(password), stored):
+        _auth_failures.setdefault(client_key, []).append(now)
+        return AUTH_WRONG
+    _last_activity[room] = now
+    return AUTH_OK
+
+
+async def _check_room_access(room: str, password: str, request: Request) -> str:
     """Validates `password` against the room's stored password, setting it
     (creating the room) if this is the first anyone's touched it. Room
     creation happens implicitly on first access rather than through a
@@ -97,15 +298,37 @@ async def _check_room_access(room: str, password: str) -> str:
     callers must use that (not the raw path param) for any further lookup."""
     _check_room(room)
     room = _norm_room(room)
+    key = _client_key(request.headers, request.client)
     async with _lock:
-        stored = _room_passwords.get(room)
-        if stored is None:
-            if not password:
-                raise HTTPException(status_code=422, detail="room password required")
-            _room_passwords[room] = _hash_password(password)
-        elif _hash_password(password) != stored:
-            raise HTTPException(status_code=403, detail="wrong room password")
+        outcome = _authorize(room, password, key)
+    if outcome != AUTH_OK:
+        status, detail = _AUTH_HTTP[outcome]
+        raise HTTPException(status_code=status, detail=detail)
     return room
+
+
+def _drop_room(room: str) -> None:
+    """Forgets everything about a room. Caller must hold `_lock`."""
+    _rooms.pop(room, None)
+    _presence.pop(room, None)
+    _room_passwords.pop(room, None)
+    _sockets.pop(room, None)
+    _last_activity.pop(room, None)
+
+
+def _sweep_idle_rooms(now: float | None = None) -> None:
+    """Drops every room with no open WebSocket that hasn't been touched in
+    ROOM_IDLE_SECONDS, and forgets stale wrong-password records. Run lazily
+    on each room access rather than from a background task — an idle server
+    has nothing to reclaim urgently, and a squatted name is always freed
+    before anyone else's request can see it. Caller must hold `_lock`."""
+    now = time.monotonic() if now is None else now
+    cutoff = now - ROOM_IDLE_SECONDS
+    for room in [r for r in _room_passwords if not _sockets.get(r)]:
+        if _last_activity.get(room, 0.0) < cutoff:
+            _drop_room(room)
+    for key in list(_auth_failures):
+        _recent_failures(key, now)
 
 
 def _key(conn: dict) -> tuple[str, str]:
@@ -158,14 +381,22 @@ def _room_neighbors(conns: dict[tuple[str, str], dict]):
 
 
 async def _broadcast(room: str, event: dict) -> None:
-    dead = []
-    for ws in _sockets.get(room, set()):
-        try:
-            await ws.send_text(json.dumps(event))
-        except Exception:
-            dead.append(ws)
-    for ws in dead:
-        _sockets[room].discard(ws)
+    # Snapshot the socket set before awaiting anything: a viewer joining or
+    # leaving mid-broadcast mutates the live set, and iterating it across an
+    # await would raise "Set changed size during iteration" — failing the
+    # agent's push with a 500 even though the connection was already stored.
+    sockets = list(_sockets.get(room, ()))
+    if not sockets:
+        return
+    text = json.dumps(event)
+    # Sent concurrently, so one slow viewer can't hold up everyone else's update.
+    results = await asyncio.gather(*(ws.send_text(text) for ws in sockets), return_exceptions=True)
+    live = _sockets.get(room)
+    if live is None:
+        return
+    for ws, result in zip(sockets, results):
+        if isinstance(result, BaseException):
+            live.discard(ws)
 
 
 def _cancel_room_cleanup(room: str) -> None:
@@ -184,11 +415,17 @@ async def _teardown_room_after_grace(room: str) -> None:
         # grace window should have cancelled this task, but double-check
         # under the lock in case of a race with a fresh connection.
         if not _sockets.get(room):
-            _rooms.pop(room, None)
-            _presence.pop(room, None)
-            _room_passwords.pop(room, None)
-            _sockets.pop(room, None)
-    _cleanup_tasks.pop(room, None)
+            _drop_room(room)
+        # Only clear our own entry — a newer teardown armed for the same room
+        # after this one was cancelled must stay in place.
+        if _cleanup_tasks.get(room) is asyncio.current_task():
+            del _cleanup_tasks[room]
+
+
+# --- routes ---
+
+RoomPassword = Annotated[str, Header(alias="X-Avalatte-Room-Password")]
+ZoneQuery = Annotated[str, Query(max_length=MAX_ZONE_NAME)]
 
 
 # The landing page (Home) is the default at "/", not the map — most visitors
@@ -205,13 +442,27 @@ async def map_page():
     return FileResponse(STATIC_DIR / "map.html")
 
 
+@app.get("/healthz")
+async def healthz():
+    """Liveness probe for the Docker HEALTHCHECK — cheap, unauthenticated,
+    and says nothing about any room."""
+    return {"ok": True}
+
+
 @app.get("/zones")
 async def get_zones():
     return {"zones": _load_zones()}
 
 
 @app.post("/zones/reload")
-async def reload_zones():
+async def reload_zones(x_avalatte_admin_token: Annotated[str, Header()] = ""):
+    """Re-reads ZONES_PATH (e.g. after mounting a refreshed zones.json).
+    Operator-only: disabled unless AVALATTE_ADMIN_TOKEN is set, and then
+    requires that token."""
+    if not ADMIN_TOKEN:
+        raise HTTPException(status_code=404, detail="not enabled")
+    if not hmac.compare_digest(x_avalatte_admin_token.encode("utf-8"), ADMIN_TOKEN.encode("utf-8")):
+        raise HTTPException(status_code=403, detail="bad admin token")
     global _zones_cache
     _zones_cache = None
     return {"ok": True, "count": len(_load_zones())}
@@ -225,16 +476,17 @@ async def get_static_connections():
 @app.get("/rooms/{room}/layout")
 async def get_layout(
     room: str,
-    center: str = "",
+    request: Request,
+    center: ZoneQuery = "",
     show_all: bool = False,
-    x_avalatte_room_password: str = Header(default=""),
+    x_avalatte_room_password: RoomPassword = "",
 ):
     """Node positions for the room's graph, computed server-side so the web
     frontend stays a pure renderer instead of re-implementing radial_layout/
     full_layout in JS. In `show_all`, zones with only live presence (no
     connections yet) are included too, so a guildmate on a totally
     disconnected chain still gets their own one-node island."""
-    room = await _check_room_access(room, x_avalatte_room_password)
+    room = await _check_room_access(room, x_avalatte_room_password, request)
     async with _lock:
         neighbors, zones = _room_neighbors(_room_conns(room))
         if show_all:
@@ -247,8 +499,8 @@ async def get_layout(
 
 
 @app.get("/rooms/{room}/graph")
-async def get_graph(room: str, x_avalatte_room_password: str = Header(default="")):
-    room = await _check_room_access(room, x_avalatte_room_password)
+async def get_graph(room: str, request: Request, x_avalatte_room_password: RoomPassword = ""):
+    room = await _check_room_access(room, x_avalatte_room_password, request)
     async with _lock:
         conns = _room_conns(room)
         for k in [k for k, c in conns.items() if _expired(c)]:
@@ -260,24 +512,46 @@ async def get_graph(room: str, x_avalatte_room_password: str = Header(default=""
 
 
 @app.post("/rooms/{room}/connections")
-async def post_connection(room: str, conn: dict, x_avalatte_room_password: str = Header(default="")):
-    room = await _check_room_access(room, x_avalatte_room_password)
-    for field in ("zone_a", "zone_b", "expires_at"):
-        if field not in conn:
-            raise HTTPException(status_code=422, detail=f"missing {field}")
-    if _expired(conn):
+async def post_connection(
+    room: str, body: ConnectionIn, request: Request, x_avalatte_room_password: RoomPassword = ""
+):
+    room = await _check_room_access(room, x_avalatte_room_password, request)
+    if body.zone_a.lower() == body.zone_b.lower():
+        raise HTTPException(status_code=422, detail="a zone can't connect to itself")
+    now = datetime.now(timezone.utc)
+    if body.expires_at > now + MAX_CONNECTION_LIFETIME:
+        raise HTTPException(status_code=422, detail="expires_at is further out than any portal lives")
+    if body.expires_at <= now:
         return {"ok": True, "ignored": "expired"}
+
+    conn = {
+        "zone_a": body.zone_a,
+        "zone_b": body.zone_b,
+        "expires_at": body.expires_at.astimezone(timezone.utc).isoformat(),
+        "reported_by": body.reported_by,
+    }
     async with _lock:
-        _room_conns(room)[_key(conn)] = conn
+        conns = _room_conns(room)
+        key = _key(conn)
+        if key not in conns and len(conns) >= MAX_CONNECTIONS_PER_ROOM:
+            for k in [k for k, c in conns.items() if _expired(c)]:
+                del conns[k]
+            if len(conns) >= MAX_CONNECTIONS_PER_ROOM:
+                raise HTTPException(status_code=429, detail="room has too many connections")
+        conns[key] = conn
     await _broadcast(room, {"type": "upsert", "connection": conn})
     return {"ok": True}
 
 
 @app.delete("/rooms/{room}/connections")
 async def delete_connection(
-    room: str, zone_a: str, zone_b: str, x_avalatte_room_password: str = Header(default="")
+    room: str,
+    zone_a: ZoneQuery,
+    zone_b: ZoneQuery,
+    request: Request,
+    x_avalatte_room_password: RoomPassword = "",
 ):
-    room = await _check_room_access(room, x_avalatte_room_password)
+    room = await _check_room_access(room, x_avalatte_room_password, request)
     key = _key({"zone_a": zone_a, "zone_b": zone_b})
     async with _lock:
         conns = _room_conns(room)
@@ -288,47 +562,80 @@ async def delete_connection(
 
 
 @app.post("/rooms/{room}/presence")
-async def post_presence(room: str, presence: dict, x_avalatte_room_password: str = Header(default="")):
-    room = await _check_room_access(room, x_avalatte_room_password)
-    for field in ("player_name", "zone", "updated_at"):
-        if field not in presence:
-            raise HTTPException(status_code=422, detail=f"missing {field}")
+async def post_presence(
+    room: str, body: PresenceIn, request: Request, x_avalatte_room_password: RoomPassword = ""
+):
+    room = await _check_room_access(room, x_avalatte_room_password, request)
+    # Stamped by the server, not taken on trust: a reporter's own clock (or a
+    # hand-crafted request) could otherwise put updated_at in the future and
+    # keep a position "fresh" forever. An older time is honoured, since it
+    # only makes the position look staler.
+    now = datetime.now(timezone.utc)
+    updated_at = min(body.updated_at.astimezone(timezone.utc), now) if body.updated_at else now
+    presence = {"player_name": body.player_name, "zone": body.zone, "updated_at": updated_at.isoformat()}
     async with _lock:
-        _presence.setdefault(room, {})[presence["player_name"]] = presence
+        players = _presence.setdefault(room, {})
+        if body.player_name not in players and len(players) >= MAX_PRESENCE_PER_ROOM:
+            for name in [n for n, p in players.items() if _presence_expired(p)]:
+                del players[name]
+            if len(players) >= MAX_PRESENCE_PER_ROOM:
+                raise HTTPException(status_code=429, detail="room has too many players")
+        players[body.player_name] = presence
     await _broadcast(room, {"type": "presence", "presence": presence})
     return {"ok": True}
 
 
 @app.websocket("/rooms/{room}/ws")
-async def ws_endpoint(ws: WebSocket, room: str, password: str = ""):
+async def ws_endpoint(ws: WebSocket, room: str):
+    """Live update feed for one room. The password is sent as the first
+    message — {"type": "auth", "password": "..."} — rather than in the URL,
+    where it would land in access logs (uvicorn's and any proxy's)."""
     if not ROOM_RE.match(room):
         await ws.close(code=4001)
         return
     room = _norm_room(room)
-    async with _lock:
-        stored = _room_passwords.get(room)
-        if stored is None:
-            if not password:
-                await ws.close(code=4003)
-                return
-            _room_passwords[room] = _hash_password(password)
-        elif _hash_password(password) != stored:
-            await ws.close(code=4003)
-            return
+    key = _client_key(ws.headers, ws.client)
     await ws.accept()
-    _cancel_room_cleanup(room)
-    _sockets.setdefault(room, set()).add(ws)
+
     try:
+        raw = await asyncio.wait_for(ws.receive_text(), timeout=WS_AUTH_TIMEOUT_SECONDS)
+        message = json.loads(raw)
+        password = message.get("password", "") if isinstance(message, dict) else ""
+        if not isinstance(password, str):
+            password = ""
+    except WebSocketDisconnect:
+        return
+    except (asyncio.TimeoutError, ValueError):
+        await ws.close(code=4003)
+        return
+
+    async with _lock:
+        outcome = _authorize(room, password, key)
+        if outcome == AUTH_OK:
+            # Registered under the same lock as the password check, before
+            # any await: otherwise a grace-period teardown could fire in the
+            # gap, drop the room and its password, and leave this socket
+            # attached to a room anyone could re-claim.
+            _cancel_room_cleanup(room)
+            _sockets.setdefault(room, set()).add(ws)
+    if outcome != AUTH_OK:
+        await ws.close(code=_AUTH_WS_CLOSE[outcome])
+        return
+
+    try:
+        await ws.send_text(json.dumps({"type": "ready"}))
         while True:
-            await ws.receive_text()  # clients don't send; this just detects disconnect
+            await ws.receive_text()  # clients don't send after auth; this just detects disconnect
     except WebSocketDisconnect:
         pass
     finally:
-        socks = _sockets.get(room)
-        if socks is not None:
-            socks.discard(ws)
-            if not socks:
-                _cleanup_tasks[room] = asyncio.create_task(_teardown_room_after_grace(room))
+        async with _lock:
+            socks = _sockets.get(room)
+            if socks is not None:
+                socks.discard(ws)
+                if not socks:
+                    _cancel_room_cleanup(room)
+                    _cleanup_tasks[room] = asyncio.create_task(_teardown_room_after_grace(room))
 
 
 # Mounted last, deliberately: FastAPI/Starlette try explicit routes above

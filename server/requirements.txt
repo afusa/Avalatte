@@ -1,0 +1,8 @@
+# Pinned runtime dependencies for the server Docker image (see Dockerfile).
+# Pinned so a rebuild months from now produces the same server rather than
+# whatever FastAPI/Starlette/Pydantic happen to be latest — the server leans
+# on their request-validation behaviour. Bump deliberately, then run the
+# test suite: `.venv\Scripts\python -m pytest`.
+fastapi==0.141.1
+pydantic==2.13.4
+uvicorn[standard]==0.52.3

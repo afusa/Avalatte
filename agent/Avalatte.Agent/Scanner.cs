@@ -11,10 +11,42 @@ public sealed class ScannerStatus
     public string LastReading { get; set; } = "";
     public DateTimeOffset? LastReadingAt { get; set; }
     public int FramesScanned { get; set; }
-    public List<string> Errors { get; } = new();
+
+    // Written from capture/hotkey threads while /api/status serializes them
+    // on a request thread, so both lists are only touched under _listLock
+    // and handed out as copies — serializing the live list could otherwise
+    // throw "Collection was modified" mid-capture.
+    private readonly object _listLock = new();
+    private readonly List<string> _errors = new();
+    private readonly List<CaptureLogEntry> _recentCaptures = new();
+
+    private const int MaxErrors = 20;
+    private const int MaxRecentCaptures = 5;
+
+    public List<string> Errors { get { lock (_listLock) return new(_errors); } }
 
     // Most recent capture first, capped at 5 — see CaptureLogEntry.
-    public List<CaptureLogEntry> RecentCaptures { get; } = new();
+    public List<CaptureLogEntry> RecentCaptures { get { lock (_listLock) return new(_recentCaptures); } }
+
+    /// <summary>Appends an error unless it repeats the most recent one.</summary>
+    public void AddError(string msg)
+    {
+        lock (_listLock)
+        {
+            if (_errors.Count > 0 && _errors[^1] == msg) return;
+            _errors.Add(msg);
+            if (_errors.Count > MaxErrors) _errors.RemoveAt(0);
+        }
+    }
+
+    public void AddCapture(CaptureLogEntry entry)
+    {
+        lock (_listLock)
+        {
+            _recentCaptures.Insert(0, entry);
+            if (_recentCaptures.Count > MaxRecentCaptures) _recentCaptures.RemoveAt(_recentCaptures.Count - 1);
+        }
+    }
 }
 
 /// <summary>Capture -> OCR -> parse -> push. Direct port of avalatte/worker.py's
@@ -125,10 +157,19 @@ public sealed class Scanner
         }
     }
 
+    // The heartbeat re-stamps CurrentZone as "seen just now", so it must stop
+    // once that zone reading itself is old: someone who captured once and then
+    // walked on through other maps would otherwise show up in their last
+    // captured zone, looking fresh, forever — defeating the server's own
+    // presence expiry. Past this, guildmates see the last real sighting age
+    // and it goes stale/expires normally until the next capture.
+    internal static readonly TimeSpan PresenceHeartbeatMaxZoneAge = TimeSpan.FromMinutes(10);
+
     internal async Task MaybeHeartbeatPresenceAsync()
     {
         if (string.IsNullOrEmpty(Status.CurrentZone)) return;
         var now = DateTimeOffset.UtcNow;
+        if (Status.CurrentZoneSeenAt is not DateTimeOffset seenAt || now - seenAt > PresenceHeartbeatMaxZoneAge) return;
         if ((now - _lastPresencePush).TotalSeconds < PresenceHeartbeatSeconds) return;
         await Sync.PushPresenceAsync(Status.CurrentZone);
         _lastPresencePush = now;
@@ -264,6 +305,8 @@ public sealed class Scanner
 
         var expiresAt = DateTimeOffset.UtcNow + reading.TimeLeft;
         await Sync.PushConnectionAsync(Status.CurrentZone, reading.Destination.Name, expiresAt);
+        if (Sync.PasswordRejected)
+            NoteError($"The server rejected the password for room '{Config.Room}' - fix it on the Room card");
 
         Status.LastReading = $"{Status.CurrentZone} <-> {reading.Destination.Name} ({reading.TimeLeft})";
         Status.LastReadingAt = DateTimeOffset.UtcNow;
@@ -315,22 +358,11 @@ public sealed class Scanner
         File.WriteAllText(Path.Combine(AgentConfig.DebugDir, $"tooltip-{stamp}.txt"), string.Join("\n", report));
     }
 
-    private void NoteError(string msg)
-    {
-        if (Status.Errors.Count == 0 || Status.Errors[^1] != msg)
-        {
-            Status.Errors.Add(msg);
-            if (Status.Errors.Count > 20) Status.Errors.RemoveAt(0);
-        }
-    }
-
-    private const int MaxRecentCaptures = 5;
+    private void NoteError(string msg) => Status.AddError(msg);
 
     private void LogCapture(string state, string label)
     {
-        Status.RecentCaptures.Insert(0, new CaptureLogEntry(DateTimeOffset.Now.ToString("HH:mm"), label, state));
-        if (Status.RecentCaptures.Count > MaxRecentCaptures)
-            Status.RecentCaptures.RemoveAt(Status.RecentCaptures.Count - 1);
+        Status.AddCapture(new CaptureLogEntry(DateTimeOffset.Now.ToString("HH:mm"), label, state));
 
         // Every LogCapture call corresponds to one deliberate capture attempt
         // (hotkey or "Capture Now" — never a timer), so a sound here reads as

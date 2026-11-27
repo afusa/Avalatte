@@ -8,7 +8,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-server = ["fastapi", "uvicorn[standard]"]
+# Lower bounds only — the Docker image installs the exact pins in
+# server/requirements.txt.
+server = ["fastapi>=0.115", "pydantic>=2.0", "uvicorn[standard]"]
 dev = ["pytest"]
 
 [project.scripts]
