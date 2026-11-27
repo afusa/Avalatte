@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -483,3 +484,109 @@ def test_zones_reload_rejects_a_wrong_admin_token(monkeypatch):
 def test_healthz_reports_ok_without_auth():
     resp = client.get("/healthz")
     assert resp.status_code == 200 and resp.json() == {"ok": True}
+
+
+# --- restart snapshot ---
+
+
+@pytest.fixture
+def isolated_rooms(monkeypatch):
+    """Empty room state for snapshot tests, so other tests' rooms don't leak
+    into (or out of) the snapshot."""
+    for name in ("_rooms", "_presence", "_room_passwords", "_sockets", "_last_activity"):
+        monkeypatch.setattr(server_main, name, {})
+
+
+def test_rooms_survive_a_save_and_restore(tmp_path, isolated_rooms):
+    path = tmp_path / "rooms.json"
+    client.post("/rooms/snap-room/connections", json=_conn("A", "B"), headers=ROOM_HEADERS)
+    client.post("/rooms/snap-room/presence", json=_presence(name="Alice", zone="A"), headers=ROOM_HEADERS)
+    assert server_main._save_rooms(path) == 1
+
+    # Simulate the restart: everything in memory is gone.
+    for name in ("_rooms", "_presence", "_room_passwords", "_last_activity"):
+        getattr(server_main, name).clear()
+
+    assert server_main._restore_rooms(path) == 1
+    assert not path.exists()  # one-shot: deleted once read
+    graph = client.get("/rooms/snap-room/graph", headers=ROOM_HEADERS).json()
+    assert [(c["zone_a"], c["zone_b"]) for c in graph["connections"]] == [("A", "B")]
+    assert graph["presence"][0]["player_name"] == "Alice"
+    # The password came back too, so the room can't be re-claimed.
+    assert client.get("/rooms/snap-room/graph", headers={"X-Avalatte-Room-Password": "other"}).status_code == 403
+
+
+def test_snapshot_file_is_owner_only(tmp_path, isolated_rooms):
+    if sys.platform == "win32":
+        pytest.skip("POSIX file modes only")
+    path = tmp_path / "rooms.json"
+    client.post("/rooms/snap-mode/connections", json=_conn(), headers=ROOM_HEADERS)
+    server_main._save_rooms(path)
+    assert path.stat().st_mode & 0o077 == 0
+
+
+def test_no_rooms_means_no_snapshot(tmp_path, isolated_rooms):
+    path = tmp_path / "rooms.json"
+    path.write_text("stale", encoding="utf-8")
+    assert server_main._save_rooms(path) == 0
+    assert not path.exists()
+
+
+def test_stale_snapshot_is_ignored_and_deleted(tmp_path, isolated_rooms):
+    path = tmp_path / "rooms.json"
+    client.post("/rooms/snap-old/connections", json=_conn(), headers=ROOM_HEADERS)
+    server_main._save_rooms(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["saved_at"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    path.write_text(json.dumps(data), encoding="utf-8")
+    server_main._room_passwords.clear()
+
+    assert server_main._restore_rooms(path) == 0
+    assert not path.exists()
+    assert "snap-old" not in server_main._room_passwords
+
+
+def test_corrupt_snapshot_is_ignored_and_deleted(tmp_path, isolated_rooms):
+    path = tmp_path / "rooms.json"
+    path.write_text("{not json", encoding="utf-8")
+    assert server_main._restore_rooms(path) == 0
+    assert not path.exists()
+
+
+def test_snapshot_entries_are_revalidated(tmp_path, isolated_rooms):
+    path = tmp_path / "rooms.json"
+    now = datetime.now(timezone.utc)
+    good = {"zone_a": "A", "zone_b": "B", "expires_at": (now + timedelta(hours=1)).isoformat(), "reported_by": ""}
+    snapshot = {
+        "version": 1,
+        "saved_at": now.isoformat(),
+        "rooms": {
+            "ok-room": {
+                "password_hash": "0" * 64,
+                "connections": [good, {"zone_a": "A" * 500, "zone_b": "B", "expires_at": "soon"}, "junk"],
+                "presence": {"not": "a list"},
+            },
+            "Bad Room!": {"password_hash": "0" * 64},
+            "no-hash": {"password_hash": "short"},
+        },
+    }
+    path.write_text(json.dumps(snapshot), encoding="utf-8")
+
+    assert server_main._restore_rooms(path) == 1
+    assert set(server_main._room_passwords) == {"ok-room"}
+    assert len(server_main._rooms["ok-room"]) == 1
+    assert server_main._presence["ok-room"] == {}
+
+
+def test_lifespan_saves_on_shutdown_and_restores_on_start(tmp_path, monkeypatch, isolated_rooms):
+    path = tmp_path / "rooms.json"
+    monkeypatch.setattr(server_main, "STATE_PATH", str(path))
+    with TestClient(app) as running:
+        running.post("/rooms/snap-life/connections", json=_conn("A", "B"), headers=ROOM_HEADERS)
+    assert path.exists()  # written on shutdown
+
+    for name in ("_rooms", "_presence", "_room_passwords", "_last_activity"):
+        getattr(server_main, name).clear()
+    with TestClient(app) as running:
+        graph = running.get("/rooms/snap-life/graph", headers=ROOM_HEADERS).json()
+        assert len(graph["connections"]) == 1

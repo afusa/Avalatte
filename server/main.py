@@ -3,11 +3,13 @@
 One shared connection map per "room" (e.g. one room per hideout/party).
 Rooms aren't publicly readable: whoever opens a room first sets its
 password, and everyone after has to know it to read or write that room's
-data. Rooms are in-memory only and temporary — a room and everything in it
+data. Rooms live in memory and are temporary — a room and everything in it
 (connections, presence, password) is dropped once its last live WebSocket
 connection closes (after a short grace period so a page refresh doesn't wipe
-it), so there's nothing to prune on disk and nothing left to leak after
-everyone's gone.
+it), or after an hour unused with nobody viewing it. The only thing ever
+written to disk is an optional one-shot snapshot taken on shutdown so a
+redeploy doesn't wipe live sessions (see AVALATTE_STATE_PATH below); it's
+deleted as soon as the next start reads it back.
 
 Run:  uvicorn server.main:app --host 0.0.0.0 --port 8420
 (or:  avalatte serve --port 8420)
@@ -20,6 +22,9 @@ Environment:
   AVALATTE_CLIENT_IP_HEADER         header carrying the real client IP when behind a proxy
                                     (e.g. CF-Connecting-IP for a Cloudflare Tunnel) — used
                                     only to rate-limit wrong-password attempts per client
+  AVALATTE_STATE_PATH               file to snapshot rooms to on shutdown and resume from on
+                                    the next start (e.g. /app/state/rooms.json on a volume);
+                                    unset = rooms don't survive a restart
 """
 
 from __future__ import annotations
@@ -28,9 +33,11 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
@@ -110,7 +117,34 @@ AUTH_FAILURE_WINDOW_SECONDS = 5 * 60
 # How long a freshly opened WebSocket has to send its auth message.
 WS_AUTH_TIMEOUT_SECONDS = 10
 
-app = FastAPI(title="Avalatte sync server")
+# --- surviving a restart ---
+# Where to snapshot rooms on shutdown so a redeploy doesn't wipe every
+# group's map. Empty = disabled (rooms die with the process, as before).
+# The snapshot is one-shot and short-lived on purpose — rooms are meant to be
+# temporary: it's deleted as soon as it's read back, and ignored if it's
+# older than SNAPSHOT_MAX_AGE_SECONDS (a server that was down that long has
+# no live session worth resuming).
+STATE_PATH = os.environ.get("AVALATTE_STATE_PATH", "")
+SNAPSHOT_MAX_AGE_SECONDS = 30 * 60
+
+_log = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    if STATE_PATH:
+        restored = _restore_rooms(Path(STATE_PATH))
+        if restored:
+            _log.info("Restored %d room(s) from %s", restored, STATE_PATH)
+    yield
+    if STATE_PATH:
+        async with _lock:
+            saved = _save_rooms(Path(STATE_PATH))
+        if saved:
+            _log.info("Saved %d room(s) to %s", saved, STATE_PATH)
+
+
+app = FastAPI(title="Avalatte sync server", lifespan=_lifespan)
 
 _zones_cache: list[dict] | None = None
 _static_connections_cache: dict | None = None
@@ -420,6 +454,120 @@ async def _teardown_room_after_grace(room: str) -> None:
         # after this one was cancelled must stay in place.
         if _cleanup_tasks.get(room) is asyncio.current_task():
             del _cleanup_tasks[room]
+
+
+# --- restart snapshot ---
+
+
+def _save_rooms(path: Path) -> int:
+    """Writes every room (password hash, live connections, live presence) to
+    `path`, returning how many were saved. Caller must hold `_lock`. With no
+    rooms, any stale file is removed instead of writing an empty one."""
+    rooms = {}
+    for room, password_hash in _room_passwords.items():
+        rooms[room] = {
+            "password_hash": password_hash,
+            "connections": [c for c in _rooms.get(room, {}).values() if not _expired(c)],
+            "presence": [p for p in _presence.get(room, {}).values() if not _presence_expired(p)],
+        }
+    if not rooms:
+        path.unlink(missing_ok=True)
+        return 0
+
+    snapshot = {"version": 1, "saved_at": datetime.now(timezone.utc).isoformat(), "rooms": rooms}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    # Owner-only: it holds room password hashes. Written aside and moved into
+    # place so a kill mid-write can't leave a truncated snapshot behind.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(snapshot, f)
+    os.replace(tmp, path)
+    return len(rooms)
+
+
+def _as_list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _restore_rooms(path: Path) -> int:
+    """Loads a snapshot written by _save_rooms, then deletes it whatever
+    happens — it's only ever good for the one restart it was made for.
+    Everything is re-validated on the way in (the same models as live
+    requests), so a hand-edited or corrupt file can't inject bad state.
+    Returns how many rooms were restored."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return 0
+    finally:
+        path.unlink(missing_ok=True)
+    try:
+        snapshot = json.loads(raw)
+        saved_at = datetime.fromisoformat(snapshot["saved_at"])
+        rooms = snapshot["rooms"]
+    except (ValueError, KeyError, TypeError):
+        _log.warning("Ignoring unreadable room snapshot %s", path)
+        return 0
+    if saved_at.tzinfo is None or not isinstance(rooms, dict):
+        return 0
+    age = (datetime.now(timezone.utc) - saved_at).total_seconds()
+    if age > SNAPSHOT_MAX_AGE_SECONDS or age < -60:
+        _log.info("Ignoring room snapshot from %s (too old to resume)", snapshot["saved_at"])
+        return 0
+
+    now = time.monotonic()
+    restored = 0
+    for room, data in rooms.items():
+        if restored >= MAX_ROOMS:
+            break
+        if not isinstance(room, str) or not ROOM_RE.match(room) or room != _norm_room(room):
+            continue
+        if not isinstance(data, dict):
+            continue
+        password_hash = data.get("password_hash")
+        if not isinstance(password_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", password_hash):
+            continue
+
+        conns: dict[tuple[str, str], dict] = {}
+        for item in _as_list(data.get("connections"))[:MAX_CONNECTIONS_PER_ROOM]:
+            try:
+                c = ConnectionIn.model_validate(item)
+            except ValueError:
+                continue
+            conn = {
+                "zone_a": c.zone_a,
+                "zone_b": c.zone_b,
+                "expires_at": c.expires_at.astimezone(timezone.utc).isoformat(),
+                "reported_by": c.reported_by,
+            }
+            if not _expired(conn):
+                conns[_key(conn)] = conn
+
+        players: dict[str, dict] = {}
+        for item in _as_list(data.get("presence"))[:MAX_PRESENCE_PER_ROOM]:
+            try:
+                p = PresenceIn.model_validate(item)
+            except ValueError:
+                continue
+            if p.updated_at is None:
+                continue
+            presence = {
+                "player_name": p.player_name,
+                "zone": p.zone,
+                "updated_at": p.updated_at.astimezone(timezone.utc).isoformat(),
+            }
+            if not _presence_expired(presence):
+                players[p.player_name] = presence
+
+        _room_passwords[room] = password_hash
+        _rooms[room] = conns
+        _presence[room] = players
+        # Counts as fresh activity: viewers and agents get the usual idle
+        # window to reconnect before the room is swept.
+        _last_activity[room] = now
+        restored += 1
+    return restored
 
 
 # --- routes ---

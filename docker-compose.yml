@@ -23,4 +23,15 @@ services:
       AVALATTE_CLIENT_IP_HEADER: CF-Connecting-IP
       # Uncomment (and pick a long random value) to enable POST /zones/reload.
       # AVALATTE_ADMIN_TOKEN: change-me
+    volumes:
+      # Rooms are snapshotted here on shutdown and resumed on the next start
+      # (then the snapshot is deleted), so a redeploy — which replaces the
+      # container — doesn't wipe everyone's live map.
+      - avalatte-state:/app/state
+    # Time for uvicorn's graceful shutdown (capped at 10s in the image) plus
+    # writing the snapshot, before Docker resorts to SIGKILL.
+    stop_grace_period: 30s
     restart: unless-stopped
+
+volumes:
+  avalatte-state:

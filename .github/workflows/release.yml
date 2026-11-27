@@ -1,0 +1,86 @@
+# Builds and publishes the agent when a version tag is pushed:
+#
+#   git tag v0.2.0
+#   git push origin v0.2.0
+#
+# The tag is the single source of truth for the version — it's stamped into
+# the exe (-p:Version), so <Version> in the csproj is never bumped by hand.
+# The release is published immediately with both assets the in-app updater
+# needs (Avalatte.exe + Avalatte.exe.sha256, see SelfUpdater/UpdateChecker),
+# so every agent offers "Update now" on its next launch.
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Read version from tag
+        id: version
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          # Plain X.Y.Z only: UpdateChecker parses tags with System.Version,
+          # which can't read pre-release suffixes, and 0.0.0 means "dev build".
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -eq '0.0.0') {
+            throw "Tag '$tag' isn't a releasable vX.Y.Z version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Unit tests
+        working-directory: agent
+        run: dotnet test --filter "Category!=Desktop"
+
+      - name: Publish single-file exe
+        working-directory: agent/Avalatte.Agent
+        run: >
+          dotnet publish -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:PublishTrimmed=true -p:TrimMode=partial
+          -p:Version=${{ steps.version.outputs.version }}
+          -o publish
+
+      - name: Check the stamped version and write the checksum
+        working-directory: agent/Avalatte.Agent/publish
+        run: |
+          $expected = "${{ steps.version.outputs.version }}"
+          $actual = (Get-Item Avalatte.exe).VersionInfo.ProductVersion
+          if (-not $actual.StartsWith($expected)) {
+            throw "Avalatte.exe reports version '$actual', expected '$expected'"
+          }
+          $hash = (Get-FileHash Avalatte.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          # sha256sum format, so `sha256sum -c Avalatte.exe.sha256` works too.
+          Set-Content -NoNewline -Path Avalatte.exe.sha256 -Value "$hash  Avalatte.exe"
+          Get-Content Avalatte.exe.sha256
+
+      - name: Publish GitHub release
+        working-directory: agent/Avalatte.Agent/publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          # A release created by hand for this tag gets its assets replaced;
+          # otherwise one is created with notes generated from the commits.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag Avalatte.exe Avalatte.exe.sha256 --clobber
+          } else {
+            gh release create $tag Avalatte.exe Avalatte.exe.sha256 --title "Avalatte $tag" --generate-notes --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed" }

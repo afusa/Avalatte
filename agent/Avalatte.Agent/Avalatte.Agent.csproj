@@ -15,10 +15,11 @@
     <AssemblyName>Avalatte</AssemblyName>
     <!-- Drives Assembly.GetName().Version, which UpdateChecker compares
          against the latest GitHub release tag (and which the dashboard shows
-         next to the Avalatte title) — bump this on every release (matching
-         the git tag, e.g. 0.0.8) or the update banner will either nag forever
-         or never show. -->
-    <Version>0.1.1</Version>
+         next to the Avalatte title). Don't bump this by hand: release builds
+         get the version from the pushed git tag (the release workflow passes
+         -p:Version=<tag>). 0.0.0 marks a local/dev build, which shows as
+         "dev" and never offers itself an update. -->
+    <Version>0.0.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- No console window on launch — the tray icon is the visible presence
          instead. Launching from an existing terminal (e.g. `test-frame`)

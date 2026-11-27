@@ -8,9 +8,17 @@ export async function fetchLatestRelease() {
   return res.json();
 }
 
+// Releases carry Avalatte.exe plus its Avalatte.exe.sha256 checksum (see
+// .github/workflows/release.yml) — the download button must get the exe,
+// never the checksum file, whatever order GitHub lists them in.
 export function pickDownloadAsset(release) {
   const assets = release.assets || [];
-  return assets.find((a) => /\.zip$/i.test(a.name)) || assets[0] || null;
+  return (
+    assets.find((a) => a.name.toLowerCase() === 'avalatte.exe') ||
+    assets.find((a) => /\.zip$/i.test(a.name)) ||
+    assets.find((a) => /\.exe$/i.test(a.name)) ||
+    null
+  );
 }
 
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;

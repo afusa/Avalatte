@@ -21,7 +21,13 @@ public sealed class UpdateChecker
     // ("0.0.8") — this is what the dashboard shows next to the Avalatte
     // title (see Program.cs's /api/status), so there's exactly one place
     // this formatting lives.
-    internal static string CurrentVersionString => $"{CurrentVersion.Major}.{CurrentVersion.Minor}.{CurrentVersion.Build}";
+    internal static string CurrentVersionString =>
+        IsDevBuild ? "0.0.0-dev" : $"{CurrentVersion.Major}.{CurrentVersion.Minor}.{CurrentVersion.Build}";
+
+    // Local builds aren't stamped with a release tag (see <Version> in the
+    // csproj) — they'd otherwise compare as older than every release and
+    // offer to "update" a developer's build to the last public one.
+    internal static bool IsDevBuild => CurrentVersion.Major == 0 && CurrentVersion.Minor == 0 && CurrentVersion.Build == 0;
 
     // The exact filename whoever cuts a release is expected to upload as a
     // release asset (matching AssemblyName in the csproj) — see "Building the
@@ -45,6 +51,7 @@ public sealed class UpdateChecker
 
     public async Task CheckAsync()
     {
+        if (IsDevBuild) return;
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };

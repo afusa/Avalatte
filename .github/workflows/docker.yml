@@ -11,6 +11,8 @@ on:
       - Dockerfile
       - .dockerignore
       - server/**
+      - tests/**
+      - pyproject.toml
       - data/zones.json
       - data/static_connections.json
       - .github/workflows/docker.yml
@@ -21,7 +23,21 @@ permissions:
   packages: write
 
 jobs:
+  # The server's own tests gate the image: a push that breaks them never
+  # reaches GHCR (and so never reaches the deployed stack).
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[server,dev]"
+      - run: python -m pytest -q
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

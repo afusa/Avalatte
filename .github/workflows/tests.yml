@@ -1,0 +1,43 @@
+# Runs both test suites on every push and pull request.
+#
+# The agent is Windows-only (WinRT OCR, Win32 capture), so its tests run on a
+# Windows runner. Tests tagged [Trait("Category", "Desktop")] need a real
+# interactive desktop and the Windows OCR English language pack, which a
+# hosted runner may not provide — they run in their own step that reports
+# but never fails the build. Run them locally with `dotnet test` in agent/.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[server,dev]"
+      - run: python -m pytest -q
+
+  agent:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Unit tests
+        working-directory: agent
+        run: dotnet test --filter "Category!=Desktop"
+      - name: Desktop-dependent tests (informational)
+        working-directory: agent
+        continue-on-error: true
+        run: dotnet test --no-build --filter "Category=Desktop"

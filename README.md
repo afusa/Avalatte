@@ -198,7 +198,10 @@ deleting a mis-created connection there also propagates the same way.
 Rooms are temporary and memory-only: a room and everything in it
 (connections, presence, password) is torn down once the last browser tab
 watching its shared map page disconnects (with a short grace period so a
-page reload doesn't wipe it), or whenever the server restarts. Agents can
+page reload doesn't wipe it). A server restart or redeploy doesn't lose
+them: the server snapshots its rooms on shutdown and resumes them on the
+next start if that's within 30 minutes (the snapshot is deleted as soon as
+it's read). Agents can
 still push to a room nobody's currently viewing; such a room is kept as long
 as it's in use, and dropped after an hour with no pushes and no viewers.
 Once a room is gone, the next
@@ -221,8 +224,12 @@ compose file sets `CF-Connecting-IP` for a Cloudflare Tunnel), or every
 player shares one limit. `AVALATTE_ADMIN_TOKEN` optionally enables
 `POST /zones/reload`; it's disabled without one. `data/zones.json` is baked into the
 image at build time — re-run `avalatte fetch-zones` (below) and rebuild to
-refresh it. Room data is memory-only (see [Guild sharing](#guild-sharing)),
-so there's nothing to volume-mount for persistence.
+refresh it. Rooms live in memory (see [Guild sharing](#guild-sharing)); the
+only thing on disk is the shutdown snapshot that carries live rooms across a
+restart, kept in the `avalatte-state` volume the compose file mounts at
+`/app/state`. Without that volume the snapshot dies with the container, so
+a redeploy (which replaces the container) wipes every room as before. Set
+`AVALATTE_STATE_PATH` to empty to turn snapshots off.
 
 Without compose:
 
@@ -385,19 +392,28 @@ Windows only — the agent uses the built-in Windows OCR engine
 
 ### Releasing
 
-The dashboard checks GitHub Releases on launch and shows a banner when a
-newer tag exists. Bump `<Version>` in `Avalatte.Agent.csproj` to match the git
-tag, then cut the release and **upload two assets under these exact
-filenames**:
+Push a version tag — that's the whole release:
 
-- `Avalatte.exe` — `publish/Avalatte.exe`
-- `Avalatte.exe.sha256` — its SHA-256, made with:
+```
+git tag v0.2.0
+git push origin v0.2.0
+```
 
-  ```
-  (Get-FileHash publish\Avalatte.exe -Algorithm SHA256).Hash | Set-Content -NoNewline publish\Avalatte.exe.sha256
-  ```
+`.github/workflows/release.yml` then runs the agent's tests, builds the
+single-file exe with the tag's version stamped in, and publishes a GitHub
+Release (notes generated from the commits) with the two assets the updater
+needs: `Avalatte.exe` and `Avalatte.exe.sha256`. It's published straight
+away, so every agent shows the update banner on its next launch.
 
-With both present, the banner offers **Update now**: the agent downloads the
+- Tags must be plain `vX.Y.Z` — the updater can't compare pre-release
+  suffixes, so anything else doesn't trigger the workflow.
+- Don't bump `<Version>` in the csproj: it stays `0.0.0`, which marks a
+  local build. Those show as `v0.0.0-dev` and never check for updates.
+- To ship by hand instead, publish with `-p:Version=X.Y.Z` and upload both
+  assets under exactly those names; the checksum file holds the exe's
+  SHA-256 (`(Get-FileHash Avalatte.exe -Algorithm SHA256).Hash`).
+
+With both assets present, the banner offers **Update now**: the agent downloads the
 exe, refuses it unless it matches the published SHA-256, parks the old exe
 aside, moves the new one in and relaunches. The old exe is only deleted once
 the new build has started its dashboard; if it hasn't within 30 seconds, the
@@ -419,6 +435,14 @@ C# (agent):
 cd agent
 dotnet test
 ```
+
+CI (`.github/workflows/tests.yml`) runs both suites on every push and pull
+request. Agent tests tagged `[Trait("Category", "Desktop")]` (real screen
+capture, the Windows OCR engine) need an interactive desktop and the OCR
+English language pack, which a hosted runner may lack, so CI runs them in a
+separate step that reports but never fails the build — run them locally.
+The server image build (`docker.yml`) only publishes once the Python tests
+pass.
 
 Layout:
 

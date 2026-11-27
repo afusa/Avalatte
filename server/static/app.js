@@ -239,12 +239,12 @@ function connectWebSocket() {
   };
   ws.onmessage = (ev) => {
     let msg = null;
-    try { msg = JSON.parse(ev.data); } catch { /* not JSON — treat as a plain update ping */ }
+    try { msg = JSON.parse(ev.data); } catch { /* not JSON — handled below as "resync" */ }
     if (msg && msg.type === 'ready') {
       state.wsBackoff = 1000;
       setConnStatus(true);
     }
-    refreshAll();
+    applyLiveEvent(msg);
   };
   ws.onclose = (ev) => {
     setConnStatus(false);
@@ -275,7 +275,42 @@ function setConnStatus(connected) {
 let refreshTimer = null;
 function refreshAll() {
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(doRefresh, 120);
+  clearTimeout(layoutTimer); // a full refresh fetches the layout too
+  layoutTimer = null;
+  refreshTimer = setTimeout(() => { refreshTimer = null; doRefresh(); }, 120);
+}
+
+// Layout only — for changes whose data already arrived over the WebSocket.
+let layoutTimer = null;
+function refreshLayout() {
+  if (refreshTimer) return; // a pending full refresh already covers it
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(() => { layoutTimer = null; doRefreshLayout(); }, 120);
+}
+
+function layoutPath() {
+  return `/rooms/${encodeURIComponent(state.room)}/layout?center=${encodeURIComponent(shownZone())}&show_all=${state.showAll}`;
+}
+
+// Shared by both refreshes.
+function handleRefreshError(err) {
+  if (err.status === 403) {
+    // The room's password no longer matches ours — most likely it emptied
+    // out, expired, and got recreated by someone else with a new one.
+    state.room = '';
+    updateRoomGate();
+    el('room-pill-name').textContent = '—';
+    el('room-error').textContent = t('room_password_changed');
+    el('room-new').value = '';
+    el('room-password').value = '';
+    renderRoomList();
+    openRoomsDialog();
+    return;
+  }
+  // Server unreachable or briefly erroring (e.g. mid-redeploy): keep showing
+  // what we have — the WebSocket reconnect and the periodic fallback refresh
+  // both retry on their own, so there's nothing to do here but not throw.
+  console.warn('Map refresh failed, will retry:', err);
 }
 
 async function doRefresh() {
@@ -284,29 +319,75 @@ async function doRefresh() {
   try {
     [graph, layout] = await Promise.all([
       api(`/rooms/${encodeURIComponent(state.room)}/graph`),
-      api(
-        `/rooms/${encodeURIComponent(state.room)}/layout?center=${encodeURIComponent(shownZone())}&show_all=${state.showAll}`,
-      ),
+      api(layoutPath()),
     ]);
   } catch (err) {
-    if (err.status === 403) {
-      // The room's password no longer matches ours — most likely it emptied
-      // out, expired, and got recreated by someone else with a new one.
-      state.room = '';
-      updateRoomGate();
-      el('room-pill-name').textContent = '—';
-      el('room-error').textContent = t('room_password_changed');
-      el('room-new').value = '';
-      el('room-password').value = '';
-      renderRoomList();
-      openRoomsDialog();
-      return;
-    }
-    throw err;
+    handleRefreshError(err);
+    return;
   }
   state.graph = graph;
   state.positions = layout.positions;
   render();
+}
+
+async function doRefreshLayout() {
+  if (!state.room) return;
+  let layout;
+  try {
+    layout = await api(layoutPath());
+  } catch (err) {
+    handleRefreshError(err);
+    return;
+  }
+  state.positions = layout.positions;
+  render();
+}
+
+function sameLink(c, a, b) {
+  return (c.zone_a === a && c.zone_b === b) || (c.zone_a === b && c.zone_b === a);
+}
+
+// Applies one WebSocket event to the local copy of the room instead of
+// refetching the whole graph: every viewer used to make two requests per
+// sighting anyone in the room pushed. Positions are still computed
+// server-side, so a change to the set of links (or to which zone the view is
+// centred on) fetches just the layout; anything unrecognised, and every
+// (re)connect, falls back to a full resync.
+function applyLiveEvent(msg) {
+  const graph = state.graph;
+  switch (msg && msg.type) {
+    case 'upsert': {
+      const c = msg.connection;
+      const i = graph.connections.findIndex((x) => sameLink(x, c.zone_a, c.zone_b));
+      if (i >= 0) {
+        graph.connections[i] = c; // same link, new timer — positions unchanged
+        render();
+      } else {
+        graph.connections.push(c);
+        refreshLayout();
+      }
+      return;
+    }
+    case 'remove':
+      graph.connections = graph.connections.filter((x) => !sameLink(x, msg.zone_a, msg.zone_b));
+      refreshLayout();
+      return;
+    case 'presence': {
+      const p = msg.presence;
+      const i = graph.presence.findIndex((x) => x.player_name === p.player_name);
+      const movedZone = i < 0 || graph.presence[i].zone !== p.zone;
+      if (i >= 0) graph.presence[i] = p; else graph.presence.push(p);
+      // Positions only depend on presence when "show all" adds presence-only
+      // islands, or when we're following this player (the view recentres).
+      const affectsLayout = movedZone && (
+        (state.showAll && !(p.zone in state.positions)) || state.followName === p.player_name
+      );
+      if (affectsLayout) refreshLayout(); else render();
+      return;
+    }
+    default:
+      refreshAll(); // 'ready' after (re)connecting, or anything unexpected
+  }
 }
 
 function shownZone() {

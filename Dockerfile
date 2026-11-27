@@ -14,6 +14,14 @@ RUN pip install --no-cache-dir -r server/requirements.txt
 # keeps everything else in memory, so it never needs root.
 RUN useradd --system --no-create-home --uid 10001 avalatte
 
+# Where the server snapshots rooms on shutdown and resumes them on the next
+# start, so a redeploy doesn't wipe everyone's map (see AVALATTE_STATE_PATH
+# in server/main.py). Owned by the server's user so a fresh named volume
+# mounted here inherits that ownership; mount a volume here or the snapshot
+# dies with the container.
+RUN mkdir -p /app/state && chown avalatte /app/state
+ENV AVALATTE_STATE_PATH=/app/state/rooms.json
+
 COPY server/ ./server/
 # The zone list the web UI reads for search/detail/Add-Connection (chest and
 # resource data included, already merged by `avalatte import-mapdata`) —
@@ -45,7 +53,8 @@ USER avalatte
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8420/healthz', timeout=4)"]
 
-# Rooms (connections, presence, passwords) are in-memory only and temporary
-# by design — see server/main.py's module docstring — so there's nothing
-# here to persist across a restart or back with a volume.
-CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8420"]
+# The room snapshot is written during uvicorn's graceful shutdown (on the
+# SIGTERM `docker stop` sends), so open WebSockets get a bounded time to close
+# first — kept well inside the compose file's stop_grace_period so Docker
+# never SIGKILLs the server before the snapshot is written.
+CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8420", "--timeout-graceful-shutdown", "10"]

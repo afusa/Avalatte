@@ -7,7 +7,10 @@ namespace Avalatte.Agent.Tests;
 /// <summary>Exercises the real Windows OCR engine (not mocked) against a
 /// synthetic rendered image — this is the one piece of the port that can't be
 /// verified by comparing against the Python test suite's expected values,
-/// since it depends on the actual OS OCR engine/language pack being present.</summary>
+/// since it depends on the actual OS OCR engine/language pack being present.
+/// A CI runner may not have those, so CI runs these in a separate,
+/// non-blocking step (see .github/workflows/tests.yml).</summary>
+[Trait("Category", "Desktop")]
 public class OcrTests
 {
     private static Bitmap RenderText(string text, int width = 300, int height = 80)

@@ -8,7 +8,10 @@ namespace Avalatte.Agent.Tests;
 /// interop and GDI+ capture path don't throw and produce sane output.</summary>
 public class CaptureTests
 {
+    // Real screen capture needs an interactive desktop session — CI runs
+    // Desktop-category tests in a separate, non-blocking step.
     [Fact]
+    [Trait("Category", "Desktop")]
     public void GrabMonitor_ProducesANonEmptyFrame()
     {
         using var frame = Capture.GrabMonitor(0); // full virtual desktop
