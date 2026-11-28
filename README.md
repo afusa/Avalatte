@@ -11,7 +11,9 @@
 - **`server/`** — a FastAPI server, normally run once in Docker, that merges
   everyone's sightings into one shared map and serves it as a web page.
   Rooms aren't publicly listed or readable — you need the room's own
-  password to open one, agent or browser alike — and a room only exists
+  password to open one, agent or browser alike (the server's operator can
+  see room names and activity counts, never what's inside — see
+  [Admin portal](#admin-portal)) — and a room only exists
   while someone's connected to it: it and everything in it disappear once
   the last viewer leaves.
 
@@ -221,8 +223,9 @@ room first, not a server-wide token. Repeated wrong passwords from one client
 are rate-limited (20 per 5 minutes); behind a proxy or tunnel, set
 `AVALATTE_CLIENT_IP_HEADER` to the header carrying the real client IP (the
 compose file sets `CF-Connecting-IP` for a Cloudflare Tunnel), or every
-player shares one limit. `AVALATTE_ADMIN_TOKEN` optionally enables
-`POST /zones/reload`; it's disabled without one. `data/zones.json` is baked into the
+player shares one limit. `AVALATTE_ADMIN_TOKEN` optionally enables the
+[admin portal](#admin-portal) and `POST /zones/reload`; both are disabled
+without one. `data/zones.json` is baked into the
 image at build time — re-run `avalatte fetch-zones` (below) and rebuild to
 refresh it. Rooms live in memory (see [Guild sharing](#guild-sharing)); the
 only thing on disk is the shutdown snapshot that carries live rooms across a
@@ -363,6 +366,41 @@ Selecting a map shows what's on it, next to the graph: zone class and
 **tier**, its **chests** and **resource spots** broken down, and **dungeon
 entrances**. All of it comes from game data. Node labels in the graph also
 show the tier.
+
+## Admin portal
+
+For whoever runs the server: `/admin` shows how much the project is being
+used. Set `AVALATTE_ADMIN_TOKEN` on the server (in Portainer, as a stack
+environment variable), open `https://<your server>/admin`, and paste the
+token. It's kept for that browser tab only. Without the variable the portal
+doesn't exist (404).
+
+It shows:
+
+- **Right now:** open rooms, map pages open, players whose position updated
+  in the last 5 minutes, and live portals.
+- **Over 7, 30 or 90 days:** daily active players, active rooms, portals
+  recorded (agent captures vs. connections added by hand on the map), peak
+  concurrent map viewers, page visits (Home, Lookup, Map, Tutorial), and
+  wrong-password attempts, each as a chart with a table view.
+- **Agent versions:** how many players run each agent version (agents from
+  before v0.2.0 don't report one and show as "older").
+- **Rooms:** every room active in the range, by name, with its activity
+  counts, whether it's open now, and when it was last used.
+
+### What the server operator can and can't see
+
+The portal deliberately shows **counts and room names only**:
+
+- **Stored for 90 days** (in `stats.sqlite3` on the server's state volume):
+  daily totals, room names with per-room counts, agent-version counts, and
+  per-page visit counts.
+- **Never stored or shown:** player names, positions or zones, portals,
+  room passwords, IP addresses, cookies. To count each player once per day,
+  the server keeps a salted hash of the name for the current day only; at
+  midnight UTC it's collapsed into a plain count and deleted.
+- Agents send their version number with each push (`X-Avalatte-Agent-Version`),
+  nothing else about the machine.
 
 ## Notes on tool rules
 

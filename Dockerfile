@@ -21,6 +21,9 @@ RUN useradd --system --no-create-home --uid 10001 avalatte
 # dies with the container.
 RUN mkdir -p /app/state && chown avalatte /app/state
 ENV AVALATTE_STATE_PATH=/app/state/rooms.json
+# The admin portal's 90-day usage history (server/stats.py) lives on the same
+# volume. Counts and room names only — see that module's docstring.
+ENV AVALATTE_STATS_PATH=/app/state/stats.sqlite3
 
 COPY server/ ./server/
 # The zone list the web UI reads for search/detail/Add-Connection (chest and

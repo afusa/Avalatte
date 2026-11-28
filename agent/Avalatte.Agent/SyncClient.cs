@@ -80,6 +80,11 @@ public sealed class SyncClient : ISyncClient, IDisposable
                 Content = JsonContent.Create(payload, typeInfo),
             };
             request.Headers.Add("X-Avalatte-Room-Password", _config.RoomPassword);
+            // Lets the server's admin portal count agents per version (and
+            // tell agent pushes apart from manual adds on the web map).
+            // Only the version — nothing that identifies the machine.
+            request.Headers.Add("X-Avalatte-Agent-Version", UpdateChecker.CurrentVersionString);
+            request.Headers.UserAgent.ParseAdd($"Avalatte-Agent/{UpdateChecker.CurrentVersionString}");
             using var resp = await _http.SendAsync(request);
             LastPushSucceeded = resp.IsSuccessStatusCode;
             _rejected = resp.StatusCode == System.Net.HttpStatusCode.Forbidden

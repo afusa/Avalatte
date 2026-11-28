@@ -23,3 +23,6 @@ agent/**/*.zip
 
 # Local debug leftovers
 scratch_*.png
+
+# Local dev data (e.g. the admin portal seed database)
+.dev/

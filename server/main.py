@@ -48,6 +48,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
 
 from .layout import full_layout, radial_layout
+from .stats import PAGES, Stats
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -128,6 +129,22 @@ STATE_PATH = os.environ.get("AVALATTE_STATE_PATH", "")
 SNAPSHOT_MAX_AGE_SECONDS = 30 * 60
 
 _log = logging.getLogger("uvicorn.error")
+
+# --- usage statistics (admin portal) ---
+# Daily counts behind /admin — see server/stats.py for exactly what is and
+# isn't recorded. With no path the stats live in memory (live view only).
+STATS_PATH = os.environ.get("AVALATTE_STATS_PATH", "")
+_stats = Stats(STATS_PATH)
+
+# Header the agent sends with every push (see SyncClient). Older agents
+# don't, and show up as "unknown" in the portal's version breakdown.
+AGENT_VERSION_HEADER = "x-avalatte-agent-version"
+
+
+def _is_agent(headers) -> bool:
+    # Agents identify themselves; agents from before that header existed
+    # send no User-Agent at all, which no browser does.
+    return bool(headers.get(AGENT_VERSION_HEADER)) or not headers.get("user-agent")
 
 
 @asynccontextmanager
@@ -316,8 +333,10 @@ def _authorize(room: str, password: str, client_key: str) -> str:
         if len(_room_passwords) >= MAX_ROOMS:
             return AUTH_FULL
         _room_passwords[room] = _hash_password(password)
+        _stats.bump("rooms_created", room)
     elif not hmac.compare_digest(_hash_password(password), stored):
         _auth_failures.setdefault(client_key, []).append(now)
+        _stats.bump("auth_failures")
         return AUTH_WRONG
     _last_activity[room] = now
     return AUTH_OK
@@ -580,14 +599,23 @@ ZoneQuery = Annotated[str, Query(max_length=MAX_ZONE_NAME)]
 # aren't mapping, they're browsing. The live map lives at its own path so it
 # can be linked/bookmarked separately (the agent's "Open shared map" link
 # points here too, see agent/Avalatte.Agent/wwwroot/app.js).
-@app.get("/")
-async def home_page():
-    return FileResponse(STATIC_DIR / "home.html")
+#
+# Each public page load is counted for the admin portal — a bare per-day
+# number per page; nothing about the visitor is recorded.
+def _page(name: str, file: str):
+    assert name in PAGES
+
+    async def serve():
+        _stats.bump(f"page_{name}")
+        return FileResponse(STATIC_DIR / file)
+
+    return serve
 
 
-@app.get("/map")
-async def map_page():
-    return FileResponse(STATIC_DIR / "map.html")
+app.get("/")(_page("home", "home.html"))
+app.get("/map")(_page("map", "map.html"))
+app.get("/lookup.html")(_page("lookup", "lookup.html"))
+app.get("/tutorial.html")(_page("tutorial", "tutorial.html"))
 
 
 @app.get("/healthz")
@@ -602,15 +630,31 @@ async def get_zones():
     return {"zones": _load_zones()}
 
 
-@app.post("/zones/reload")
-async def reload_zones(x_avalatte_admin_token: Annotated[str, Header()] = ""):
-    """Re-reads ZONES_PATH (e.g. after mounting a refreshed zones.json).
-    Operator-only: disabled unless AVALATTE_ADMIN_TOKEN is set, and then
-    requires that token."""
+AdminToken = Annotated[str, Header(alias="X-Avalatte-Admin-Token")]
+
+
+async def _check_admin(token: str, request: Request) -> None:
+    """Operator-only endpoints: disabled (404) unless AVALATTE_ADMIN_TOKEN is
+    set, then require that token. Wrong tokens count toward the same
+    per-client limit as wrong room passwords."""
     if not ADMIN_TOKEN:
         raise HTTPException(status_code=404, detail="not enabled")
-    if not hmac.compare_digest(x_avalatte_admin_token.encode("utf-8"), ADMIN_TOKEN.encode("utf-8")):
-        raise HTTPException(status_code=403, detail="bad admin token")
+    key = _client_key(request.headers, request.client)
+    async with _lock:
+        now = time.monotonic()
+        if len(_recent_failures(key, now)) >= AUTH_FAILURE_LIMIT:
+            status, detail = _AUTH_HTTP[AUTH_LIMITED]
+            raise HTTPException(status_code=status, detail=detail)
+        if not hmac.compare_digest(token.encode("utf-8"), ADMIN_TOKEN.encode("utf-8")):
+            _auth_failures.setdefault(key, []).append(now)
+            _stats.bump("auth_failures")
+            raise HTTPException(status_code=403, detail="bad admin token")
+
+
+@app.post("/zones/reload")
+async def reload_zones(request: Request, x_avalatte_admin_token: AdminToken = ""):
+    """Re-reads ZONES_PATH (e.g. after mounting a refreshed zones.json)."""
+    await _check_admin(x_avalatte_admin_token, request)
     global _zones_cache
     _zones_cache = None
     return {"ok": True, "count": len(_load_zones())}
@@ -687,6 +731,11 @@ async def post_connection(
             if len(conns) >= MAX_CONNECTIONS_PER_ROOM:
                 raise HTTPException(status_code=429, detail="room has too many connections")
         conns[key] = conn
+    if _is_agent(request.headers):
+        _stats.bump("captures_agent", room, "captures")
+        _stats.player(room, body.reported_by, request.headers.get(AGENT_VERSION_HEADER, ""))
+    else:
+        _stats.bump("captures_web", room, "manual")
     await _broadcast(room, {"type": "upsert", "connection": conn})
     return {"ok": True}
 
@@ -705,6 +754,7 @@ async def delete_connection(
         conns = _room_conns(room)
         removed = conns.pop(key, None) is not None
     if removed:
+        _stats.bump("deletes", room, "deletes")
         await _broadcast(room, {"type": "remove", "zone_a": zone_a, "zone_b": zone_b})
     return {"ok": True, "removed": removed}
 
@@ -729,6 +779,9 @@ async def post_presence(
             if len(players) >= MAX_PRESENCE_PER_ROOM:
                 raise HTTPException(status_code=429, detail="room has too many players")
         players[body.player_name] = presence
+    # Presence only ever comes from agents (the web map never posts it).
+    _stats.bump("presence", room, "presence")
+    _stats.player(room, body.player_name, request.headers.get(AGENT_VERSION_HEADER, ""))
     await _broadcast(room, {"type": "presence", "presence": presence})
     return {"ok": True}
 
@@ -766,6 +819,7 @@ async def ws_endpoint(ws: WebSocket, room: str):
             # attached to a room anyone could re-claim.
             _cancel_room_cleanup(room)
             _sockets.setdefault(room, set()).add(ws)
+            _stats.viewers(room, len(_sockets[room]), sum(len(s) for s in _sockets.values()))
     if outcome != AUTH_OK:
         await ws.close(code=_AUTH_WS_CLOSE[outcome])
         return
@@ -784,6 +838,79 @@ async def ws_endpoint(ws: WebSocket, room: str):
                 if not socks:
                     _cancel_room_cleanup(room)
                     _cleanup_tasks[room] = asyncio.create_task(_teardown_room_after_grace(room))
+
+
+# --- admin portal ---
+
+# A position counts as "online now" for this long — the same 5 minutes after
+# which the map itself shows a player as stale.
+ONLINE_WINDOW_SECONDS = 5 * 60
+
+
+@app.get("/admin")
+async def admin_page():
+    # The page itself holds no data (it asks for the token, then calls the
+    # API below) — hidden entirely while the portal is disabled.
+    if not ADMIN_TOKEN:
+        raise HTTPException(status_code=404, detail="not enabled")
+    return FileResponse(STATIC_DIR / "admin.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/admin/api/stats")
+async def admin_stats(
+    request: Request,
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
+    x_avalatte_admin_token: AdminToken = "",
+):
+    """Usage overview for the admin portal: what's live right now (from room
+    state), plus daily history and per-room activity (from server/stats.py).
+    Room names are included; player names, zones and passwords never are."""
+    await _check_admin(x_avalatte_admin_token, request)
+    summary = _stats.summary(days)
+
+    now = datetime.now(timezone.utc)
+    async with _lock:
+        live_rooms = {}
+        for room in _room_passwords:
+            players = _presence.get(room, {}).values()
+            live_rooms[room] = {
+                "viewers": len(_sockets.get(room, ())),
+                "players_online": sum(
+                    1
+                    for p in players
+                    if (now - datetime.fromisoformat(p["updated_at"])).total_seconds() <= ONLINE_WINDOW_SECONDS
+                ),
+                "live_connections": sum(1 for c in _rooms.get(room, {}).values() if not _expired(c)),
+            }
+
+    rooms = {r["room"]: r for r in summary["rooms"]}
+    for room, live in live_rooms.items():
+        rooms.setdefault(
+            room,
+            {"room": room, "captures": 0, "manual": 0, "deletes": 0, "presence": 0,
+             "peak_daily_players": 0, "peak_viewers": 0, "active_days": 0, "last_seen": ""},
+        )
+    for room, r in rooms.items():
+        r["live"] = live_rooms.get(room)
+
+    return {
+        "generated_at": now.isoformat(),
+        "today": summary["today"],
+        "history_kept": bool(STATS_PATH),
+        "live": {
+            "rooms": len(live_rooms),
+            "viewers": sum(r["viewers"] for r in live_rooms.values()),
+            "players_online": sum(r["players_online"] for r in live_rooms.values()),
+            "live_connections": sum(r["live_connections"] for r in live_rooms.values()),
+        },
+        "days": summary["days"],
+        # Open rooms first, then most recently active.
+        "rooms": sorted(
+            sorted(rooms.values(), key=lambda r: r["last_seen"], reverse=True),
+            key=lambda r: r["live"] is None,
+        ),
+        "versions": summary["versions"],
+    }
 
 
 # Mounted last, deliberately: FastAPI/Starlette try explicit routes above

@@ -21,8 +21,11 @@ services:
       # reachable from the internet except through the tunnel; if it is,
       # anyone can put any value in this header.
       AVALATTE_CLIENT_IP_HEADER: CF-Connecting-IP
-      # Uncomment (and pick a long random value) to enable POST /zones/reload.
-      # AVALATTE_ADMIN_TOKEN: change-me
+      # Enables the admin portal (/admin) and POST /zones/reload. Pick a long
+      # random value (e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`),
+      # and prefer setting it as a Portainer stack environment variable over
+      # writing it into this file. Unset = both are disabled (404).
+      AVALATTE_ADMIN_TOKEN: ${AVALATTE_ADMIN_TOKEN:-}
     volumes:
       # Rooms are snapshotted here on shutdown and resumed on the next start
       # (then the snapshot is deleted), so a redeploy — which replaces the

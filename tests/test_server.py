@@ -9,6 +9,7 @@ from starlette.websockets import WebSocketDisconnect
 
 import server.main as server_main
 from server.main import app
+from server.stats import Stats
 
 client = TestClient(app)
 ROOM_PASSWORD = "pw"
@@ -590,3 +591,101 @@ def test_lifespan_saves_on_shutdown_and_restores_on_start(tmp_path, monkeypatch,
     with TestClient(app) as running:
         graph = running.get("/rooms/snap-life/graph", headers=ROOM_HEADERS).json()
         assert len(graph["connections"]) == 1
+
+
+
+# --- admin portal ---
+
+ADMIN = {"X-Avalatte-Admin-Token": "admin-secret"}
+AGENT = {**ROOM_HEADERS, "X-Avalatte-Agent-Version": "0.2.0"}
+
+
+@pytest.fixture
+def admin(monkeypatch):
+    """Portal enabled, with fresh in-memory stats."""
+    monkeypatch.setattr(server_main, "ADMIN_TOKEN", "admin-secret")
+    monkeypatch.setattr(server_main, "_stats", Stats())
+
+
+def test_admin_portal_is_hidden_when_disabled(monkeypatch):
+    monkeypatch.setattr(server_main, "ADMIN_TOKEN", "")
+    assert client.get("/admin").status_code == 404
+    assert client.get("/admin/api/stats").status_code == 404
+
+
+def test_admin_stats_require_the_token(admin):
+    assert client.get("/admin/api/stats", headers={"X-Avalatte-Admin-Token": "nope"}).status_code == 403
+    assert client.get("/admin/api/stats").status_code == 403
+    assert client.get("/admin").status_code == 200  # the page itself holds no data
+
+
+def test_wrong_admin_tokens_are_rate_limited(admin):
+    for _ in range(server_main.AUTH_FAILURE_LIMIT):
+        client.get("/admin/api/stats", headers={"X-Avalatte-Admin-Token": "guess"})
+    assert client.get("/admin/api/stats", headers=ADMIN).status_code == 429
+
+
+def test_admin_stats_count_activity_by_source(admin):
+    room = "test-admin-activity"
+    client.post(f"/rooms/{room}/connections", json=_conn("A", "B"), headers=AGENT)
+    client.post(f"/rooms/{room}/connections", json=_conn("C", "D"), headers=ROOM_HEADERS)  # browser
+    client.post(f"/rooms/{room}/presence", json=_presence(name="Alice", zone="A"), headers=AGENT)
+    client.delete(f"/rooms/{room}/connections", params={"zone_a": "C", "zone_b": "D"}, headers=ROOM_HEADERS)
+
+    data = client.get("/admin/api/stats", params={"days": 7}, headers=ADMIN).json()
+    today = data["days"][-1]
+    assert today["captures_agent"] == 1
+    assert today["captures_web"] == 1
+    assert today["deletes"] == 1
+    assert today["presence"] == 1
+    # "tester" (reporter of the agent capture) and Alice (presence); the
+    # browser's manual add doesn't count as a player.
+    assert today["players"] == 2
+    rooms = {r["room"]: r for r in data["rooms"]}
+    assert rooms[room]["captures"] == 1 and rooms[room]["manual"] == 1
+    assert rooms[room]["live"]["live_connections"] == 1
+    assert rooms[room]["live"]["players_online"] == 1
+    assert data["versions"]["counts"] == [{"version": "0.2.0", "players": 2}]
+
+
+def test_admin_stats_never_expose_player_names_or_zones(admin, isolated_rooms):
+    room = "test-admin-privacy"
+    password = "Secret-Room-Password"
+    headers = {"X-Avalatte-Room-Password": password, "X-Avalatte-Agent-Version": "0.2.0"}
+    client.post(f"/rooms/{room}/presence", json=_presence(name="SecretAlice", zone="SecretZone"), headers=headers)
+    conn = {**_conn("SecretZoneA", "SecretZoneB"), "reported_by": "SecretReporter"}
+    client.post(f"/rooms/{room}/connections", json=conn, headers=headers)
+    body = client.get("/admin/api/stats", headers=ADMIN).text
+    for secret in ("SecretAlice", "SecretZone", "SecretReporter", password):
+        assert secret not in body
+    assert room in body  # room names are shown, by design
+
+
+def test_old_agents_without_a_version_header_count_as_agents(admin):
+    room = "test-admin-old-agent"
+    # Pre-header agents send no User-Agent at all.
+    headers = {**ROOM_HEADERS, "User-Agent": ""}
+    client.post(f"/rooms/{room}/connections", json=_conn(), headers=headers)
+    data = client.get("/admin/api/stats", headers=ADMIN).json()
+    assert data["days"][-1]["captures_agent"] == 1
+    assert data["versions"]["counts"] == [{"version": "unknown", "players": 1}]
+
+
+def test_page_visits_are_counted(admin):
+    for path in ("/", "/", "/map", "/lookup.html", "/tutorial.html"):
+        assert client.get(path).status_code == 200
+    pages = client.get("/admin/api/stats", headers=ADMIN).json()["days"][-1]["pages"]
+    assert pages == {"home": 2, "lookup": 1, "map": 1, "tutorial": 1}
+
+
+def test_room_creation_and_wrong_passwords_are_counted(admin):
+    room = "test-admin-created"
+    client.get(f"/rooms/{room}/graph", headers=ROOM_HEADERS)
+    client.get(f"/rooms/{room}/graph", headers={"X-Avalatte-Room-Password": "wrong"})
+    today = client.get("/admin/api/stats", headers=ADMIN).json()["days"][-1]
+    assert today["rooms_created"] == 1
+    assert today["auth_failures"] == 1
+
+
+def test_zones_reload_shares_the_admin_check(admin):
+    assert client.post("/zones/reload", headers={"X-Avalatte-Admin-Token": "nope"}).status_code == 403

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Avalatte · Admin</title>
+<link rel="icon" href="/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Spectral:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+
+<div class="page-body">
+  <header id="topbar">
+    <a href="/" class="brand-link">
+      <img class="brand-logo" src="/logo.png" alt="">
+      <div class="brand">Avalatte</div>
+    </a>
+    <div class="topbar-sep"></div>
+    <span class="admin-badge">Admin</span>
+    <div class="admin-topbar-spacer"></div>
+    <div id="admin-controls" class="admin-controls" hidden>
+      <div class="range-group" role="group" aria-label="Date range">
+        <button type="button" class="range-btn" data-days="7">7 days</button>
+        <button type="button" class="range-btn" data-days="30">30 days</button>
+        <button type="button" class="range-btn" data-days="90">90 days</button>
+      </div>
+      <span id="updated-at" class="admin-muted"></span>
+      <button type="button" id="refresh-btn">Refresh</button>
+      <button type="button" id="signout-btn">Sign out</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <section id="login" class="admin-card login-card" hidden>
+      <h1 class="admin-title">Admin portal</h1>
+      <p class="admin-muted">Enter the server's admin token (<code>AVALATTE_ADMIN_TOKEN</code>). It's kept for this browser tab only.</p>
+      <form id="login-form" class="login-row">
+        <input id="token-input" type="password" autocomplete="off" placeholder="Admin token" required>
+        <button type="submit" class="primary">Open</button>
+      </form>
+      <p id="login-error" class="admin-error"></p>
+    </section>
+
+    <div id="dashboard" hidden>
+      <p id="history-note" class="admin-note" hidden>
+        History isn't being kept: <code>AVALATTE_STATS_PATH</code> isn't set, so these numbers reset whenever the server restarts.
+      </p>
+
+      <h2 class="admin-section">Right now</h2>
+      <div class="tile-row" id="live-tiles"></div>
+
+      <h2 class="admin-section" id="range-heading">Last 30 days</h2>
+      <div class="tile-row" id="range-tiles"></div>
+
+      <div class="chart-grid">
+        <section class="admin-card chart-card">
+          <h3 class="chart-title">Daily active players</h3>
+          <p class="chart-sub">Distinct agent users who pushed at least once that day</p>
+          <div class="chart" id="chart-players"></div>
+        </section>
+        <section class="admin-card chart-card">
+          <h3 class="chart-title">Active rooms</h3>
+          <p class="chart-sub">Rooms used at least once that day</p>
+          <div class="chart" id="chart-rooms"></div>
+        </section>
+        <section class="admin-card chart-card">
+          <h3 class="chart-title">Portals recorded</h3>
+          <p class="chart-sub">Agent captures vs. connections added by hand on the map</p>
+          <div class="chart" id="chart-captures"></div>
+        </section>
+        <section class="admin-card chart-card">
+          <h3 class="chart-title">Page visits</h3>
+          <p class="chart-sub">Page loads per day — no cookies, nothing about the visitor stored</p>
+          <div class="chart" id="chart-pages"></div>
+        </section>
+        <section class="admin-card chart-card">
+          <h3 class="chart-title">Agent versions</h3>
+          <p class="chart-sub" id="versions-sub">Players by agent version</p>
+          <div id="chart-versions"></div>
+        </section>
+        <section class="admin-card chart-card">
+          <h3 class="chart-title">Map viewers</h3>
+          <p class="chart-sub">Peak number of map pages open at once that day</p>
+          <div class="chart" id="chart-viewers"></div>
+        </section>
+      </div>
+
+      <section class="admin-card">
+        <h3 class="chart-title">Rooms</h3>
+        <p class="chart-sub">Open rooms first. Counts cover the selected range; "peak players" is the busiest single day.</p>
+        <div class="table-wrap">
+          <table class="admin-table" id="rooms-table">
+            <thead>
+              <tr>
+                <th>Room</th>
+                <th>Status</th>
+                <th class="num">Viewers</th>
+                <th class="num">Online</th>
+                <th class="num">Live portals</th>
+                <th class="num">Captures</th>
+                <th class="num">Manual adds</th>
+                <th class="num">Deletes</th>
+                <th class="num">Peak players</th>
+                <th class="num">Active days</th>
+                <th>Last active</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="rooms-empty" class="admin-muted" hidden>No room activity in this range.</p>
+      </section>
+
+      <details class="admin-card">
+        <summary class="chart-title">Daily numbers (table view of the charts)</summary>
+        <div class="table-wrap">
+          <table class="admin-table" id="days-table">
+            <thead>
+              <tr>
+                <th>Day (UTC)</th>
+                <th class="num">Players</th>
+                <th class="num">Rooms</th>
+                <th class="num">Agent captures</th>
+                <th class="num">Manual adds</th>
+                <th class="num">Deletes</th>
+                <th class="num">Presence updates</th>
+                <th class="num">Rooms created</th>
+                <th class="num">Peak viewers</th>
+                <th class="num">Wrong passwords</th>
+                <th class="num">Home</th>
+                <th class="num">Lookup</th>
+                <th class="num">Map</th>
+                <th class="num">Tutorial</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+
+      <p class="admin-footnote">
+        Stored: daily counts, room names, and per-room counts, for 90 days. Never stored: player names
+        (only a salted hash, for today only, so repeat pushes count once), positions, portals, passwords,
+        IP addresses. Days are UTC.
+      </p>
+    </div>
+  </main>
+</div>
+
+<div id="chart-tooltip" class="chart-tooltip" role="tooltip" hidden></div>
+
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

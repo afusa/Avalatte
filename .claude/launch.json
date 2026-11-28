@@ -12,6 +12,12 @@
       "port": 8430
     },
     {
+      "name": "avalatte-server-admin-dev",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-c", "import os, uvicorn; os.environ['AVALATTE_ADMIN_TOKEN'] = 'dev-admin-token'; os.environ['AVALATTE_STATS_PATH'] = '.dev/admin-stats.sqlite3'; uvicorn.run('server.main:app', host='127.0.0.1', port=8431)"],
+      "port": 8431
+    },
+    {
       "name": "avalatte-agent",
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "agent/Avalatte.Agent/Avalatte.Agent.csproj"],
